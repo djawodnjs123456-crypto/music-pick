@@ -2,19 +2,20 @@
  * 파일을 고치면 CACHE 버전을 올려 주세요. (예: musicpick-v2)
  * 구령 음성(audio/*.wav)까지 모두 미리 받아 두어 비행기 모드에서도 수업이 됩니다.
  */
-const CACHE = 'musicpick-v1';
+const CACHE = 'musicpick-v2';
 const ASSETS = [
   './',
   './index.html',
   './install.html',
-  './manifest.webmanifest',
+  './manifest.json',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
   './js/core.js',
   './js/app.js',
-  './js/vendor/lame.min.js',
-  /* 구령 목소리 62개 (0ms로 시작하게 다듬은 WAV) */
+  './js/vendor/lame.min.js'
+];
+const BG_AUDIO = [
   './audio/end.wav',
   './audio/rope_01.wav',
   './audio/rope_02.wav',
@@ -82,7 +83,12 @@ const ASSETS = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE)
-      .then(function (c) { return c.addAll(ASSETS); })
+      .then(function (c) {
+        setTimeout(function () {
+          BG_AUDIO.forEach(function (u) { c.add(u).catch(function () {}); });
+        }, 500);
+        return c.addAll(ASSETS);
+      })
       .catch(function () {})
       .then(function () { return self.skipWaiting(); })
   );

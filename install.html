@@ -7,6 +7,7 @@
 <title>🎵 뮤직픽 (MUSIC PICK) 설치 안내</title>
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
 <style>
   :root{
     --bg:#f6f7fb; --card:#fff; --ink:#181a2e; --muted:#717892; --line:#e8eaf3;
@@ -69,7 +70,8 @@
       <span class="pill">💾 MP3 저장</span>
     </div>
     <div class="btns">
-      <a class="btn btn-primary" href="./">뮤직픽 바로 실행하기</a>
+      <button class="btn btn-primary" id="installBtn" type="button" style="display:none">📲 지금 바로 앱으로 설치하기</button>
+      <a class="btn btn-primary" id="openBtn" href="./">뮤직픽 바로 실행하기</a>
       <button class="btn btn-sub" id="copyBtn" type="button">설치 페이지 주소 복사하기</button>
     </div>
     <div class="toast" id="toast"></div>
@@ -125,6 +127,30 @@
 
   var copyBtn = document.getElementById('copyBtn');
   var toast = document.getElementById('toast');
+  var installBtn = document.getElementById('installBtn');
+  var openBtn = document.getElementById('openBtn');
+  var deferredPrompt = null;
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.style.display = 'flex';
+    openBtn.className = 'btn btn-sub';
+  });
+  installBtn.addEventListener('click', function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function (res) {
+      if (res && res.outcome === 'accepted') {
+        toast.textContent = '설치를 시작했어요! 잠시 후 바탕화면에 아이콘이 생깁니다.';
+        installBtn.style.display = 'none';
+      }
+      deferredPrompt = null;
+    });
+  });
   copyBtn.addEventListener('click', function () {
     var url = location.href.split('#')[0];
     if (navigator.clipboard && navigator.clipboard.writeText) {
