@@ -37,7 +37,7 @@
      (모드를 오가도 한 번에 눌러 담을 수 있고, 탭 줄이 길어져 밀리지 않습니다.)
      담을 때 기본 4박(한 마디)이라 다음 동작이 바로 이어집니다. */
   function countCue(id) {
-    return { id: id, label: '구령 (원 투 쓰리 포!)', say: '원! 투! 쓰리! 포!',
+    return { id: id, label: '구령 (3, 2, 1 GO!)', say: '3, 2, 1 GO!',
       file: 'audio/count_1234.wav', group: 'quick', kind: 'cue', beats: 4, pin: true };
   }
 
