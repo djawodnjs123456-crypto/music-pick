@@ -49,7 +49,7 @@
     { id: 'w03', label: '어깨돌려주기', say: '어깨 돌려주기', file: 'audio/warm_03.wav', group: 'stand' },
     { id: 'w04', label: '목돌려주기', say: '목 돌려주기', file: 'audio/warm_04.wav', group: 'stand' },
     { id: 'w05', label: '허리돌려주기', say: '허리 돌려주기', file: 'audio/warm_05.wav', group: 'stand' },
-    { id: 'w06', label: '반대', say: '반대', file: 'audio/warm_06.wav', group: 'stand' },
+    { id: 'w06', label: '반대로', say: '반대로', file: 'audio/warm_06.wav', group: 'stand' },
     { id: 'w07', label: '무릎 굽혔다 펴주기', say: '무릎 굽혔다 펴주기', file: 'audio/warm_07.wav', group: 'stand' },
     { id: 'w08', label: '골반 눌러주기', say: '골반 눌러주기', file: 'audio/warm_08.wav', group: 'stand' },
     { id: 'w09', label: '모두 앉아주세요', say: '모두 앉아주세요', file: 'audio/warm_09.wav', group: 'sit' },
