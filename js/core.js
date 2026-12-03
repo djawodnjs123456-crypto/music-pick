@@ -217,11 +217,28 @@
   }
 
   /**
+   * 노래 시작 위치(트림 시작점) 보정
+   *  - 0 이상 `곡 길이 - 2초` 이하로 맞춥니다. (마지막 2초는 남겨 둡니다)
+   *  - 곡 길이를 모르거나 2초보다 짧으면 0.
+   */
+  function normalizeSongStart(v, dur) {
+    var d = Number(dur);
+    if (!(d > 0)) return 0;
+    var max = Math.max(0, d - 2);
+    var s = Number(v);
+    if (!isFinite(s) || s < 0) s = 0;
+    return Math.min(Math.round(s * 100) / 100, Math.round(max * 100) / 100);
+  }
+
+  /**
    * 타임라인 계산
    * @param {Object} o
-   *   bpm, start(초), items[{cueId,beats,countIn}], cueDur{cueId:초}, tail(여운 초), fade(페이드 초), audioDur(노래 길이)
+   *   bpm, start(초), items[{cueId,beats,countIn}], cueDur{cueId:초}, tail(여운 초), fade(페이드 초),
+   *   audioDur(원곡 길이), songStart(원곡에서 잘라 낸 시작 위치·초)
    *   countCueId — 카드별 구령 음성 id (w_count / r_count). 없으면 countIn은 무시됩니다.
-   * @returns {Object} {items, programEnd, anchor, fadeStart, fadeEnd, total, cueWindows, overrun, countCueId, countDur}
+   *   ※ 모든 시각(start·item·total)은 **잘린 완성본 노래의 0:00 기준**입니다.
+   * @returns {Object} {items, programEnd, anchor, fadeStart, fadeEnd, total, cueWindows, overrun,
+   *                   countCueId, countDur, audioDur, songStart, songDur}
    */
   function computeTimeline(o) {
     o = o || {};
@@ -232,6 +249,9 @@
     var tail = Math.max(0, o.tail == null ? 3 : Number(o.tail) || 0);
     var fade = Math.max(0, o.fade == null ? 3 : Number(o.fade) || 0);
     var audioDur = Number(o.audioDur) > 0 ? Number(o.audioDur) : 0;
+    var songStart = normalizeSongStart(o.songStart, audioDur);
+    /* 잘라 낸 뒤 완성본에 남는 노래 길이 (audioDur - songStart) */
+    var songDur = audioDur > 0 ? Math.max(0, audioDur - songStart) : 0;
     var items = Array.isArray(o.items) ? o.items : [];
     var countId = o.countCueId ? String(o.countCueId) : '';
     var countDur = countId && Number(cueDur[countId]) > 0 ? Number(cueDur[countId]) : 0;
@@ -270,7 +290,8 @@
       return {
         bpm: bpm, beatSec: beatSec, start: startAt, items: [],
         programEnd: startAt, anchor: startAt, fadeStart: startAt, fadeEnd: startAt,
-        total: 0, natural: 0, cueWindows: [], overrun: false, audioDur: audioDur,
+        total: 0, natural: 0, cueWindows: [], overrun: false,
+        audioDur: audioDur, songStart: songStart, songDur: songDur,
         countCueId: countId, countDur: countDur
       };
     }
@@ -280,7 +301,8 @@
     /* 마지막 구령 목소리가 끝난 뒤 여운(tail) → 페이드 */
     var anchor = last ? Math.max(last.start + Math.min(last.slot, Math.max(last.voiceDur, 0.4)), last.voiceEnd) : startAt;
     var natural = anchor + tail + fade;
-    var total = audioDur > 0 ? Math.min(natural, audioDur) : natural;
+    /* 여운·페이드는 잘린 완성본에 남은 노래 길이를 넘지 않게 */
+    var total = audioDur > 0 ? Math.min(natural, songDur) : natural;
     var fadeEnd = total;
     var fadeStart = Math.max(anchor, fadeEnd - fade);
 
@@ -309,8 +331,10 @@
       total: Math.max(0, total),
       natural: natural,
       cueWindows: windows,
-      overrun: audioDur > 0 ? natural > audioDur + 0.05 : false,
+      overrun: audioDur > 0 ? natural > songDur + 0.05 : false,
       audioDur: audioDur,
+      songStart: songStart,
+      songDur: songDur,
       countCueId: countId,
       countDur: countDur
     };
@@ -675,6 +699,37 @@
     return ab;
   }
 
+  /* 오디오 버퍼의 일부 구간(fromSec~toSec) 피크 — 파형 확대(정밀 조절)용 */
+  function peaksRange(buffer, fromSec, toSec, buckets) {
+    var chs = buffer.numberOfChannels || 1;
+    var sr = buffer.sampleRate || 44100;
+    var len = buffer.length;
+    var f = Number(fromSec), t = Number(toSec);
+    if (!isFinite(f) || f < 0) f = 0;
+    if (!isFinite(t) || t <= f) t = f + 1;
+    var a = Math.max(0, Math.min(len, Math.round(f * sr)));
+    var b = Math.max(a + 1, Math.min(len, Math.round(t * sr)));
+    var n = Math.max(1, buckets | 0);
+    var out = new Float32Array(n);
+    var per = (b - a) / n;
+    var data = [];
+    for (var c = 0; c < chs; c++) data.push(buffer.getChannelData(c));
+    for (var k = 0; k < n; k++) {
+      var s0 = Math.floor(a + k * per);
+      var s1 = Math.min(b, Math.floor(a + (k + 1) * per));
+      if (s1 <= s0) s1 = Math.min(len, s0 + 1);
+      var peak = 0;
+      for (var i = s0; i < s1; i++) {
+        for (var c2 = 0; c2 < chs; c2++) {
+          var v = Math.abs(data[c2][i]);
+          if (v > peak) peak = v;
+        }
+      }
+      out[k] = peak;
+    }
+    return out;
+  }
+
   /* 오디오 버퍼의 피크(파형 그리기용) */
   function peaks(buffer, buckets) {
     var chs = buffer.numberOfChannels || 1;
@@ -708,6 +763,7 @@
     BEATS_OPTIONS: BEATS_OPTIONS,
     COUNT_GAP: COUNT_GAP,
     clamp: clamp,
+    normalizeSongStart: normalizeSongStart,
     normalizeBeats: normalizeBeats,
     beatsToSeconds: beatsToSeconds,
     secondsToBeats: secondsToBeats,
@@ -727,6 +783,7 @@
     defaultFilename: defaultFilename,
     fmtBytes: fmtBytes,
     encodeWav: encodeWav,
-    peaks: peaks
+    peaks: peaks,
+    peaksRange: peaksRange
   };
 });

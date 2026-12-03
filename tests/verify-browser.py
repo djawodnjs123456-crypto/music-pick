@@ -7,6 +7,7 @@
    → 구령 담기/박자 변경/순서 변경/삭제 → 미리 듣기 재생 → MP3 저장 → WAV 저장
 4) 데스크톱(1280×800): 2단 홈 · 가로 넘침 0
 5) 스크린샷 → downloads/music-pick-home.png, downloads/music-pick-studio.png
+                  downloads/music-pick-song-start.png (노래 시작 위치 = 후렴부터)
 
     python3 tests/verify-browser.py
 """
@@ -179,11 +180,14 @@ def main():
     print("테스트 노래: %.1fMB" % (os.path.getsize(music) / 1024 / 1024))
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required", "--disable-dev-shm-usage"])
+        # 한 브라우저에 컨텍스트를 하나만 두고 페이지를 갈아 씁니다.
+        # (이 환경에서는 컨텍스트를 두 개 동시에 열면 브라우저가 죽습니다)
+        ctx = browser.new_context(viewport={"width": 390, "height": 844})
 
         # ---------------------------------------------------------- 1. 단위 테스트
         section("1. 단위 테스트 (tests/index.html)")
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(BASE + "/tests/index.html")
@@ -196,7 +200,7 @@ def main():
 
         # ---------------------------------------------------------- 2. 자산
         section("2. 구령 음성 · 앱 파일 · MP3 인코더")
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page = ctx.new_page()
         page.goto(BASE + "/index.html")
         page.wait_for_selector("#hubCards")
 
@@ -232,6 +236,16 @@ def main():
         lame = page.evaluate("() => ({ fn: typeof window.lamejs, enc: !!(window.lamejs && window.lamejs.Mp3Encoder) })")
         check("lamejs 로컬 번들 로드 (CDN 없이)", lame["fn"] == "function" and lame["enc"], lame)
 
+        ver = page.evaluate("""async () => {
+            const html = await (await fetch('index.html')).text();
+            const sw = await (await fetch('sw.js')).text();
+            const m = html.match(/뮤직픽 v(\\d+(?:\\.\\d+)?)/);
+            const c = sw.match(/CACHE = 'musicpick-v(\\d+)'/);
+            return { footer: m ? m[0] : '', cache: c ? c[1] : '' };
+        }""")
+        check("홈 아래 버전 표시가 sw.js 캐시 버전과 같음 (%s / v%s)" % (ver["footer"], ver["cache"]),
+              ver["footer"] == "뮤직픽 v" + ver["cache"] and ver["cache"] == "9", ver)
+
         man = page.evaluate("""async () => {
             const m = await (await fetch('manifest.webmanifest')).json();
             return { name: m.name, short: m.short_name, display: m.display, icons: m.icons.length, start: m.start_url };
@@ -243,8 +257,8 @@ def main():
             const reg = await navigator.serviceWorker.ready;
             for (let i = 0; i < 60; i++) {
                 const keys = await caches.keys();
-                if (keys.includes('musicpick-v5')) {
-                    const c = await caches.open('musicpick-v5');
+                if (keys.includes('musicpick-v9')) {
+                    const c = await caches.open('musicpick-v9');
                     const n = (await c.keys()).length;
                     return { sw: !!reg.active, keys, cached: n };
                 }
@@ -252,8 +266,8 @@ def main():
             }
             return { sw: !!reg.active, keys: await caches.keys(), cached: 0 };
         }""")
-        check("서비스 워커 등록·캐시 준비 (musicpick-v5, %s개)" % sw.get("cached"),
-              sw.get("sw") and "musicpick-v5" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
+        check("서비스 워커 등록·캐시 준비 (musicpick-v9, %s개)" % sw.get("cached"),
+              sw.get("sw") and "musicpick-v9" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
 
         # ---------------------------------------------------------- 3. 모바일 홈
         section("3. 모바일 홈 (390×844)")
@@ -326,7 +340,7 @@ def main():
 
         # 📣 구령(원 투 쓰리 포!) 카운트인 — 탭 위 '바로 쓰는 구령' 줄
         quick = page.eval_on_selector_all("#quickCues .chip", "els => els.map(e => e.textContent)")
-        check("바로 쓰는 구령 줄에 카운트인 1개", len(quick) == 1 and "원 투 쓰리 포" in quick[0], quick)
+        check("바로 쓰는 구령 줄에 카운트인 1개", len(quick) == 1 and "3, 2, 1 GO!" in quick[0], quick)
         check("카운트인은 노란 칩", "kind-cue" in page.eval_on_selector("#quickCues .chip", "e => e.className"))
         tabs_w = page.eval_on_selector_all("#groupTabs .tab", "els => els.map(e => e.textContent)")
         check("탭에는 구령이 끼지 않음 (탭 3개 그대로)", len(tabs_w) == 3 and all("구령" not in t for t in tabs_w), tabs_w)
@@ -337,7 +351,7 @@ def main():
         check("카운트인 담기 → 5개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 5, item_labels(page))
         check("카운트인 기본 4박", page.eval_on_selector("#timeline .item:nth-child(5) .beats .on", "e => e.textContent") == "4",
               page.eval_on_selector("#timeline .item:nth-child(5) .beats", "e => e.textContent"))
-        check("카운트인 이름 표시", "원 투 쓰리 포" in item_labels(page)[4], item_labels(page)[4])
+        check("카운트인 이름 표시", "3, 2, 1 GO!" in item_labels(page)[4], item_labels(page)[4])
         page.click("#timeline .item:nth-child(5) [data-act='del']")
         page.wait_for_timeout(150)
         check("카운트인 빼기 → 4개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 4)
@@ -435,19 +449,216 @@ def main():
         page.wait_for_timeout(2900)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-card-cue.png"))
 
-        # 같은 저장소로 새로 열어도 저장된 상태 그대로 (앱을 껐다 켠 것과 같은 조건)
-        ctx2 = browser.new_context(viewport={"width": 390, "height": 844}, storage_state=page.context.storage_state())
-        page2 = ctx2.new_page()
-        page2.goto(BASE + "/index.html")
-        page2.wait_for_selector("#hubCards")
-        page2.click("#hubCards .hub-card[data-mode='warmup']")
-        page2.wait_for_selector("#viewStudio:not([hidden])")
-        page2.wait_for_timeout(500)
-        check("다시 열어도 켜 둔 구령이 그대로", page2.eval_on_selector(
-            "#timeline .item:nth-child(2) .count-pill", "e => e.classList.contains('on')"))
-        check("다시 연 화면에도 동작 카드 버튼 2개",
-              page2.eval_on_selector_all("#timeline .item .count-pill", "e => e.length") == 2)
-        ctx2.close()
+        # (새로 열어도 그대로인지는 아래 6b의 새로 고침 검사에서 함께 확인합니다 —
+        #  이 환경에서는 페이지를 두 개 동시에 띄우면 브라우저가 죽습니다)
+
+        # ---------------------------------------------------------- 4d. 파형을 밀어 노래 시작 위치
+        section("4d. 파형을 밀어 노래 시작 위치 (꾹 누르면 정밀 조절)")
+
+        check("기본 시작 0:00 표시", page.inner_text("#waveStart") == "시작 0:00", page.inner_text("#waveStart"))
+        check("0:00일 땐 리셋 버튼 숨김", not page.is_visible("#resetSongStart"))
+        tip = page.inner_text("#waveTip")
+        check("파형 안내 문구(밀기·꾹 누르기)", "파형을 밀면" in tip and "정밀" in tip, tip)
+        check("파형은 touch-action:none (스크롤과 안 부딪힘)",
+              page.eval_on_selector("#wave", "e => getComputedStyle(e).touchAction") == "none",
+              page.eval_on_selector("#wave", "e => getComputedStyle(e).touchAction"))
+        check("파형 커서가 좌우 조절 모양", "resize" in page.eval_on_selector("#wave", "e => getComputedStyle(e).cursor"),
+              page.eval_on_selector("#wave", "e => getComputedStyle(e).cursor"))
+        for w in (360, 390):
+            page.set_viewport_size({"width": w, "height": 780 if w == 360 else 844})
+            page.wait_for_timeout(250)
+            check("%dpx 파형 카드 가로 넘침 없음" % w, no_h_overflow(page))
+            check("%dpx 파형이 카드 폭에 꽉 참" % w, page.evaluate("""() => {
+                const c = document.getElementById('wave'), b = document.getElementById('trackBox');
+                return c.getBoundingClientRect().right <= b.getBoundingClientRect().right + 1;
+            }"""))
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+
+        page.locator("#trackBox").scroll_into_view_if_needed()
+        page.wait_for_timeout(250)
+        dur = page.evaluate("() => window.__musicpick.state.track.dur")
+        base_total = page.evaluate("() => window.__musicpick.state.timeline.total")
+        wbox = page.locator("#wave").bounding_box()
+        check("파형이 화면 안에 있음", 0 < wbox["y"] < 844 - 20, wbox)
+        wy = wbox["y"] + wbox["height"] / 2
+        ww = wbox["width"]
+
+        def wave_x(frac):
+            return wbox["x"] + ww * frac
+
+        # 그냥 밀기 — 곡 전체 기준으로 빠르게
+        page.mouse.move(wave_x(0.25), wy)
+        page.mouse.down()
+        page.wait_for_timeout(70)
+        s25 = page.evaluate("() => window.__musicpick.state.songStart")
+        page.mouse.move(wave_x(0.50), wy, steps=8)
+        page.wait_for_timeout(70)
+        s50 = page.evaluate("() => window.__musicpick.state.songStart")
+        page.mouse.up()
+        page.wait_for_timeout(350)
+        check("누른 자리(.25)로 시작 위치가 잡힘 (%.1f초)" % s25, abs(s25 - dur * 0.25) <= 0.6, (s25, dur))
+        check("밀면 곡 전체 기준으로 따라옴 (.50 → %.1f초)" % s50, abs(s50 - dur * 0.50) <= 0.6, (s50, dur))
+        after = page.evaluate("""() => ({
+            songStart: window.__musicpick.state.songStart,
+            total: window.__musicpick.state.timeline.total,
+            natural: window.__musicpick.state.timeline.natural,
+            songDur: window.__musicpick.state.timeline.songDur,
+            cap: document.getElementById('waveStart').textContent,
+            tip: document.getElementById('waveTip').textContent,
+            reset: !document.getElementById('resetSongStart').hidden,
+            stored: JSON.parse(localStorage.getItem('musicpick:v1')).modes.warmup.songStart
+        })""")
+        check("손을 떼면 시작 위치 확정 (%.1f초)" % after["songStart"],
+              abs(after["songStart"] - dur * 0.5) <= 0.6, after)
+        check("남은 노래 길이 계산", abs(after["songDur"] - (dur - after["songStart"])) <= 0.1, after)
+        check("총 길이가 남은 노래 안으로", abs(after["total"] - min(after["natural"], after["songDur"])) <= 0.06, after)
+        check("파형 아래 시작 시각 표시 (%s)" % after["cap"],
+              after["cap"].startswith("시작 ") and after["cap"] != "시작 0:00", after["cap"])
+        check("리셋 버튼 나타남", after["reset"])
+        check("안내에 원곡 시작·완성본 길이", "원곡" in after["tip"] and "완성본" in after["tip"], after["tip"])
+        check("모드별 설정에 저장", abs(after["stored"] - after["songStart"]) <= 0.01, after)
+        check("잘린 앞부분은 흐리게 그려짐", page.evaluate("""() => {
+            const c = document.getElementById('wave'), g = c.getContext('2d');
+            const dpr = c.width / c.clientWidth;
+            const p = g.getImageData(Math.round(6 * dpr), 2, 1, 1).data;
+            return p[0] <= 236;
+        }"""))
+        check("뒤쪽 파형은 밝은 배경 그대로", page.evaluate("""() => {
+            const c = document.getElementById('wave'), g = c.getContext('2d');
+            const dpr = c.width / c.clientWidth;
+            const p = g.getImageData(Math.round(c.clientWidth * 0.9) * dpr, 2, 1, 1).data;
+            return p[0] >= 240;
+        }"""))
+        handle_px = page.evaluate("""() => {
+            const c = document.getElementById('wave'), g = c.getContext('2d');
+            const dpr = c.width / c.clientWidth;
+            const y = Math.round(11 * dpr);
+            const d = g.getImageData(0, y, c.width, 1).data;
+            /* 보라색(#6c5ce7) 손잡이 동그라미가 있는 x 찾기 */
+            for (let x = 0; x < c.width; x++) {
+                const r = d[x * 4], gg = d[x * 4 + 1], b = d[x * 4 + 2];
+                if (b > 180 && r < 150 && gg < 130) return x / dpr;
+            }
+            return -1;
+        }""")
+        check("보라색 시작 핸들 표시 (%.0fpx)" % handle_px,
+              abs(handle_px - (after["songStart"] / dur) * ww) <= 8, (handle_px, after["songStart"], ww))
+
+        # 꾹 누르면 정밀 조절 (±12초 확대 · 0.1초 단위)
+        page.mouse.move(wave_x(0.5), wy)
+        page.mouse.down()
+        page.wait_for_timeout(460)
+        prec = page.evaluate("""() => {
+            const info = window.__musicpick.waveInfo();
+            const badge = document.getElementById('waveBadge');
+            return info && Object.assign({ badge: badge.hidden ? '' : badge.textContent,
+                                           precision: info.precision, from: info.from, to: info.to,
+                                           attrs: document.getElementById('wave').dataset.precision || '' });
+        }""")
+        check("꾹 누르면 정밀 조절 모드", bool(prec) and prec["precision"] is True and prec["attrs"] == "1", prec)
+        check("그 자리 ±12초로 확대 (%.1f~%.1f초)" % (prec["from"], prec["to"]),
+              abs((prec["to"] - prec["from"]) - 24) <= 0.2, prec)
+        check("🎯 정밀 조절 배지에 0.1초 시각", "정밀 조절" in prec["badge"] and "." in prec["badge"], prec["badge"])
+        s_entry = page.evaluate("() => window.__musicpick.state.songStart")
+        page.mouse.move(wave_x(0.5) + 20, wy, steps=6)
+        page.wait_for_timeout(120)
+        p1 = page.evaluate("() => window.__musicpick.state.songStart")
+        page.mouse.move(wave_x(0.5) + 40, wy, steps=6)
+        page.wait_for_timeout(120)
+        p2 = page.evaluate("() => window.__musicpick.state.songStart")
+        badge2 = page.inner_text("#waveBadge")
+        page.evaluate("""() => { const w = document.getElementById('wave'); window.scrollTo(0, w.getBoundingClientRect().top + window.scrollY - 170); }""")
+        page.wait_for_timeout(250)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-precision.png"))
+        page.mouse.up()
+        page.wait_for_timeout(350)
+        coarse_step = 20 / ww * dur                  # 같은 20px를 그냥 밀었을 때
+        fine_step = p1 - s_entry
+        check("정밀 모드에서는 20px에 %.2f초만 움직임 (그냥 밀면 %.2f초)" % (fine_step, coarse_step),
+              abs(fine_step - 20 / ww * (prec["to"] - prec["from"])) <= 0.35 and fine_step < coarse_step * 0.5,
+              (fine_step, coarse_step))
+        check("0.1초 단위로 딱 떨어짐 (%.1f초)" % p1, abs(p1 * 10 - round(p1 * 10)) < 1e-6, p1)
+        check("더 밀면 더 움직임 (%.1f → %.1f초)" % (p1, p2), p2 > p1 + 0.5, (p1, p2))
+        check("배지도 지금 시각으로 바뀜 (%s)" % badge2, "정밀 조절" in badge2, badge2)
+        done = page.evaluate("""() => ({
+            badge: !document.getElementById('waveBadge').hidden,
+            precision: document.getElementById('wave').dataset.precision || '',
+            info: window.__musicpick.waveInfo(),
+            songStart: window.__musicpick.state.songStart,
+            cap: document.getElementById('waveStart').textContent
+        })""")
+        check("손을 떼면 전체 파형 보기로 복귀", done["badge"] is False and done["precision"] == "" and done["info"] is None, done)
+        check("정밀 조절 값이 그대로 저장됨", abs(done["songStart"] - p2) <= 0.01, done)
+
+        # 화면을 움직였으니 파형 위치를 다시 잰다
+        page.locator("#wave").scroll_into_view_if_needed()
+        page.wait_for_timeout(250)
+        wbox = page.locator("#wave").bounding_box()
+        wy = wbox["y"] + wbox["height"] / 2
+        ww = wbox["width"]
+
+        # 터치로도 꾹 누르면 정밀 조절 (휴대폰)
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+        page.wait_for_timeout(150)
+        tx, ty = wave_x(0.5), wy
+        cdp_touch(cdp, "touchStart", tx, ty)
+        page.wait_for_timeout(470)
+        touch_prec = page.evaluate("() => ({ p: !!window.__musicpick.waveInfo() && window.__musicpick.waveInfo().precision,"
+                                   " badge: !document.getElementById('waveBadge').hidden,"
+                                   " ss: window.__musicpick.state.songStart })")
+        cdp_touch(cdp, "touchMove", tx + 18, ty)
+        page.wait_for_timeout(120)
+        touch_moved = page.evaluate("() => window.__musicpick.state.songStart")
+        cdp_touch(cdp, "touchEnd")
+        page.wait_for_timeout(300)
+        check("터치로 꾹 누르면 정밀 조절 + 배지", touch_prec["p"] and touch_prec["badge"], touch_prec)
+        check("터치 정밀 이동도 0.1초 단위", abs(touch_moved * 10 - round(touch_moved * 10)) < 1e-6 and
+              abs(touch_moved - touch_prec["ss"]) > 0.2, (touch_prec["ss"], touch_moved))
+        check("터치로 떼도 전체 보기로 복귀",
+              page.evaluate("() => !window.__musicpick.waveInfo() && document.getElementById('waveBadge').hidden"))
+        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": False})
+        cdp.detach()
+        page.wait_for_timeout(200)
+
+        # 0:00으로 되돌리기
+        page.click("#resetSongStart")
+        page.wait_for_timeout(400)
+        reset = page.evaluate("""() => ({
+            songStart: window.__musicpick.state.songStart,
+            total: window.__musicpick.state.timeline.total,
+            cap: document.getElementById('waveStart').textContent,
+            hidden: document.getElementById('resetSongStart').hidden
+        })""")
+        check("'0:00으로' 누르면 처음부터", reset["songStart"] == 0 and reset["cap"] == "시작 0:00" and reset["hidden"], reset)
+        check("총 길이도 원래대로", abs(reset["total"] - base_total) <= 0.06, (reset, base_total))
+
+        # 화면 캡처 — 0:45로 밀어 둔 상태 (앞부분 흐림 + 핸들 + '시작 0:45')
+        page.locator("#wave").scroll_into_view_if_needed()
+        page.wait_for_timeout(250)
+        wbox = page.locator("#wave").bounding_box()
+        wy = wbox["y"] + wbox["height"] / 2
+        ww = wbox["width"]
+        page.mouse.move(wave_x(45.0 / dur), wy)
+        page.mouse.down()
+        page.wait_for_timeout(80)
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        shot_state = page.evaluate("() => ({ ss: window.__musicpick.state.songStart,"
+                                   " cap: document.getElementById('waveStart').textContent })")
+        check("캡처용 상태: 시작 %s" % shot_state["cap"],
+              abs(shot_state["ss"] - 45) <= 0.4 and shot_state["cap"] == "시작 0:45", shot_state)
+        page.evaluate("""() => { const w = document.getElementById('wave');
+            window.scrollTo(0, w.getBoundingClientRect().top + window.scrollY - 170); }""")
+        page.wait_for_timeout(2800)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-song-start.png"))
+
+        # 이후 검사를 위해 0:00으로 되돌림
+        page.evaluate("() => window.__musicpick.state && document.getElementById('resetSongStart').click()")
+        page.wait_for_timeout(300)
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.wait_for_timeout(150)
 
         # 박자 길이 변경
         page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='4']")
@@ -832,6 +1043,136 @@ def main():
         page.wait_for_timeout(200)
         check("카드 ▶ 미리 듣기 정지", page.evaluate("() => !window.__musicpick.state.playing"))
 
+        # ---------------------------------------------------------- 5e. 노래 시작 위치(트림) 실제 오디오
+        section("5e. 노래 시작 위치 — 렌더·미리듣기·길이")
+        trim = page.evaluate("""async () => {
+            const M = window.__musicpick;
+            const s = M.state;
+            const saved = { track: s.track, items: s.items.slice(), bpm: s.bpm, start: s.start, duck: s.duck,
+                            tail: s.tail, fade: s.fade, songStart: s.songStart };
+            const SR = 44100, DUR = 30;
+            function buf(fill) {
+                const n = Math.ceil(DUR * SR);
+                const oc = new OfflineAudioContext(2, n, SR);
+                const b = oc.createBuffer(2, n, SR);
+                fill(b);
+                return b;
+            }
+            function tone(d, from, len, freq, amp) {
+                const i0 = Math.floor(from * SR), i1 = Math.min(d.length, Math.floor((from + len) * SR));
+                for (let i = i0; i < i1; i++) d[i] += Math.sin(2 * Math.PI * freq * (i - i0) / SR) * amp;
+            }
+            function rms(arr, a, b) {
+                let sum = 0, n = 0;
+                for (let i = Math.floor(a * SR); i < Math.min(arr.length, Math.floor(b * SR)); i++) { sum += arr[i] * arr[i]; n++; }
+                return n ? Math.sqrt(sum / n) : 0;
+            }
+            function setTrack(buffer, name) {
+                s.track = { name: name, buffer: buffer, dur: buffer.duration, sr: SR, ch: 2 };
+            }
+
+            /* 1) 오른쪽 채널에만 20.0초 마커 → 노래 시작 위치만큼 앞당겨지는지 (구령 목소리는 L=R이라 상쇄) */
+            const marker = buf(b => { tone(b.getChannelData(1), 20.0, 0.3, 660, 0.8); });
+            setTrack(marker, 'marker');
+            s.bpm = 120; s.start = 0; s.duck = 1; s.tail = 1; s.fade = 1;
+            s.items = [{ cueId: 'w_start', beats: 16 }, { cueId: 'w01', beats: 16 }];
+
+            async function markerAt(songStart) {
+                s.songStart = songStart;
+                M.recompute();
+                const chans = await M.renderMix();
+                const L = chans[0], R = chans[1];
+                let peak = 0;
+                for (let i = 0; i < L.length; i++) {
+                    const v = Math.abs(R[i] - L[i]);
+                    if (v > peak) peak = v;
+                }
+                /* 소리가 '시작하는' 지점 = 처음으로 충분히 커지는 순간 */
+                const thr = peak * 0.3;
+                let at = -1;
+                for (let i = 0; i < L.length; i++) {
+                    if (Math.abs(R[i] - L[i]) > thr) { at = i / SR; break; }
+                }
+                return { at: at, peak: peak, total: s.timeline.total, len: L.length / SR };
+            }
+            const m15 = await markerAt(15);
+            const m187 = await markerAt(18.7);
+
+            /* 2) 0:00이 아니라 0.35초 페이드인으로 시작하는지 (일정한 소리) */
+            const flat = buf(b => {
+                tone(b.getChannelData(0), 0, DUR, 220, 0.5);
+                tone(b.getChannelData(1), 0, DUR, 220, 0.5);
+            });
+            setTrack(flat, 'flat');
+            s.start = 6; s.items = [{ cueId: 'w_start', beats: 16 }, { cueId: 'w01', beats: 16 }];
+            s.songStart = 5; M.recompute();
+            const fch = await M.renderMix();
+            const fade = {
+                t0: rms(fch[0], 0.00, 0.05), t15: rms(fch[0], 0.15, 0.20),
+                t30: rms(fch[0], 0.30, 0.35), t100: rms(fch[0], 1.00, 1.10),
+                total: s.timeline.total
+            };
+
+            /* 3) 잘려 나간 앞부분(원곡 0~5초)은 렌더에 들어오지 않는지 */
+            const headOnly = buf(b => {
+                tone(b.getChannelData(0), 0, 5, 300, 0.6);
+                tone(b.getChannelData(1), 0, 5, 300, 0.6);
+            });
+            setTrack(headOnly, 'head');
+            s.start = 6;
+            s.songStart = 0; M.recompute();
+            const noTrim = rms((await M.renderMix())[0], 0.0, 2.0);
+            s.songStart = 5; M.recompute();
+            const head = { early: rms((await M.renderMix())[0], 0.0, 2.0), total: s.timeline.total };
+
+            /* 4) 미리듣기와 저장(렌더)이 같은 지점에서 도는지 */
+            setTrack(marker, 'marker');
+            s.bpm = 120; s.start = 0; s.duck = 1; s.tail = 1; s.fade = 1;
+            s.items = [{ cueId: 'w_start', beats: 16 }, { cueId: 'w01', beats: 16 }];
+            s.songStart = 15; M.recompute();
+            await M.renderMix();
+            const gRender = Object.assign({}, M.lastGraph);
+            M.playMix(0);
+            const gPreview = Object.assign({}, M.lastGraph);
+            const playing = !!s.playing;
+            M.stopMix();
+            M.playMix(3);
+            const gSeek = Object.assign({}, M.lastGraph);
+            M.stopMix();
+
+            s.track = saved.track; s.items = saved.items; s.bpm = saved.bpm; s.start = saved.start;
+            s.duck = saved.duck; s.tail = saved.tail; s.fade = saved.fade; s.songStart = saved.songStart;
+            M.recompute();
+            return { m15, m187, fade, head, noTrim, gRender, gPreview, gSeek, playing,
+                     restored: s.songStart, restoredTotal: s.timeline.total };
+        }""")
+        check("노래 시작 15초이면 마커가 20-15=5.0초에 (%.2f초)" % trim["m15"]["at"],
+              abs(trim["m15"]["at"] - 5.0) <= 0.03, trim["m15"])
+        check("노래 시작 18.7초이면 마커가 1.3초에 (%.2f초)" % trim["m187"]["at"],
+              abs(trim["m187"]["at"] - 1.3) <= 0.03, trim["m187"])
+        check("렌더 길이가 총 길이와 같음 (%.2f / %.2f)" % (trim["m15"]["len"], trim["m15"]["total"]),
+              abs(trim["m15"]["len"] - trim["m15"]["total"]) <= 0.02, trim["m15"])
+        fd = trim["fade"]
+        check("시작이 0.35초 페이드인 — 0초(%.3f) < 중간(%.3f) < 끝(%.3f)" % (fd["t0"], fd["t15"], fd["t100"]),
+              fd["t0"] < fd["t15"] < fd["t30"] and fd["t15"] < fd["t100"] * 0.8, fd)
+        check("페이드인 시작은 거의 무음 (%.3f)" % fd["t0"], fd["t0"] < fd["t100"] * 0.25, fd)
+        check("페이드인 중간은 절반쯤 (%.2f)" % (fd["t15"] / max(1e-9, fd["t100"])),
+              0.25 <= fd["t15"] / max(1e-9, fd["t100"]) <= 0.75, fd)
+        check("0.35초 뒤에는 원래 크기 (%.3f / %.3f)" % (fd["t30"], fd["t100"]),
+              fd["t30"] > fd["t100"] * 0.6, fd)
+        check("잘린 앞부분(원곡 0~5초)은 렌더에 없음 (%.3f → %.3f)" % (trim["noTrim"], trim["head"]["early"]),
+              trim["noTrim"] > 0.2 and trim["head"]["early"] < 0.02, trim["head"])
+        check("미리듣기도 같은 지점(원곡 15초)에서 시작 (%s)" % trim["gPreview"].get("offset"),
+              trim["playing"] and abs(trim["gPreview"]["offset"] - trim["gRender"]["offset"]) <= 1e-9
+              and abs(trim["gPreview"]["offset"] - 15) <= 0.001, (trim["gRender"], trim["gPreview"]))
+        check("미리듣기 길이·페이드인이 저장과 같음",
+              abs(trim["gPreview"]["playDur"] - trim["gRender"]["playDur"]) <= 1e-9 and
+              trim["gPreview"]["fadeIn"] is True and abs(trim["gPreview"]["fadeInSec"] - 0.35) < 1e-9,
+              (trim["gRender"], trim["gPreview"]))
+        check("중간(3초)부터 들을 때도 위치를 더해 잡음 (18.0초)",
+              abs(trim["gSeek"]["offset"] - 18) <= 0.001, trim["gSeek"])
+        check("테스트 뒤 상태 되돌림", abs(trim["restored"] - 0) <= 0.001, trim["restored"])
+
         # ---------------------------------------------------------- 6. 저장 (MP3 · WAV)
         section("6. 저장 — MP3 기본 · 이름 변경 · WAV")
         check("기본 저장 이름", page.input_value("#fileName").startswith("뮤직픽_음악몸풀기_"), page.input_value("#fileName"))
@@ -908,7 +1249,7 @@ def main():
         check("줄넘기 스튜디오 · 초급 18", page.eval_on_selector_all("#cuePalette .chip", "e => e.length") == 18,
               page.eval_on_selector_all("#cuePalette .chip", "e => e.length"))
         check("줄넘기에도 바로 쓰는 구령 보임", page.is_visible("#quickCues .chip") and
-              "원 투 쓰리 포" in page.inner_text("#quickCues"), page.inner_text("#quickCues"))
+              "3, 2, 1 GO!" in page.inner_text("#quickCues"), page.inner_text("#quickCues"))
         tabs_r = page.eval_on_selector_all("#groupTabs .tab", "els => els.map(e => e.textContent)")
         check("줄넘기 탭 4개 · 탭 줄 넘침 없음", len(tabs_r) == 4 and page.evaluate(
             "() => { const t = document.getElementById('groupTabs'); return t.scrollWidth <= t.clientWidth + 1; }"), tabs_r)
@@ -957,6 +1298,18 @@ def main():
               bool(rec) and rec.get("mode") == "warmup" and rec.get("bytes", 0) > 100000, rec)
         check("저장한 파일 이름이 그대로", bool(rec) and rec.get("name") == os.path.basename(music), rec)
 
+        # 노래 시작 위치도 앱을 껐다 켜도 그대로
+        page.locator("#wave").scroll_into_view_if_needed()
+        page.wait_for_timeout(250)
+        wb = page.locator("#wave").bounding_box()
+        page.mouse.move(wb["x"] + wb["width"] * 0.375, wb["y"] + wb["height"] / 2)
+        page.mouse.down()
+        page.wait_for_timeout(80)
+        page.mouse.up()
+        page.wait_for_timeout(350)
+        ss_before = page.evaluate("() => window.__musicpick.state.songStart")
+        check("새로 고침 전 시작 위치 잡음 (%.1f초)" % ss_before, ss_before > 20, ss_before)
+
         page.reload()
         page.wait_for_selector("#hubCards")
         page.click("#hubCards .hub-card[data-mode='warmup']")
@@ -971,6 +1324,13 @@ def main():
         check("복원된 노래 파형 그림", page.evaluate("() => { const c = document.getElementById('wave'); return c.width > 100 && c.height > 20; }"))
         check("복원해도 저장해 둔 BPM 128 유지", page.input_value("#bpmInput") == "128", page.input_value("#bpmInput"))
         check("복원할 땐 박자 다시 찾지 않음", "찾는 중" not in page.inner_text("#bpmHint"), page.inner_text("#bpmHint"))
+        restored = page.evaluate("""() => ({ ss: window.__musicpick.state.songStart,
+            cap: document.getElementById('waveStart').textContent,
+            stored: JSON.parse(localStorage.getItem('musicpick:v1')).modes.warmup.songStart })""")
+        check("새로 고침 뒤에도 노래 시작 위치 그대로 (%.1f초)" % restored["ss"],
+              abs(restored["ss"] - ss_before) <= 0.6 and abs(restored["stored"] - ss_before) <= 0.6, restored)
+        check("파형 아래 표시도 그대로 (%s)" % restored["cap"],
+              restored["cap"] == "시작 " + page.evaluate("() => window.MusicPickCore.fmtClock(%f)" % ss_before), restored)
         check("복원 후 재생 버튼 살아있음", page.evaluate("() => !document.getElementById('playBtn').disabled"))
         check("새로 고침 뒤에도 카드별 📣 구령이 켜져 있음", page.eval_on_selector(
             "#timeline .item:nth-child(2) .count-pill", "e => e.classList.contains('on')"),
@@ -991,6 +1351,8 @@ def main():
         page.set_input_files("#fileInput", music2)
         page.wait_for_timeout(1500)
         check("다른 파일로 바꾸면 이름 교체", page.inner_text("#trackName") == os.path.basename(music2), page.inner_text("#trackName"))
+        check("새 곡을 올리면 노래 시작 위치는 0:00으로", page.evaluate("() => window.__musicpick.state.songStart") == 0 and
+              page.inner_text("#waveStart") == "시작 0:00", page.inner_text("#waveStart"))
         rec2 = page.evaluate("""() => new Promise(res => {
             const r = indexedDB.open('musicpick_db', 1);
             r.onsuccess = () => {
@@ -1024,11 +1386,10 @@ def main():
         page.wait_for_selector("#viewStudio:not([hidden])")
         check("데스크톱 스튜디오 넘침 없음", no_h_overflow(page))
         page.screenshot(path=os.path.join(SHOTS, "music-pick-desktop-studio.png"))
-        page.close()
 
         # ---------------------------------------------------------- 8. 설치 페이지
         section("8. 설치 페이지")
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.set_viewport_size({"width": 390, "height": 844})
         page.goto(BASE + "/install.html")
         page.wait_for_selector(".steps li")
         check("설치 안내 3단계", page.eval_on_selector_all(".steps li", "e => e.length") == 3)
@@ -1048,6 +1409,7 @@ def main():
             print("  ✗ " + name + "  << " + str(detail))
     print("\n스크린샷:")
     for f in ("music-pick-home.png", "music-pick-studio.png", "music-pick-card-cue.png",
+              "music-pick-song-start.png", "music-pick-precision.png",
               "music-pick-desktop-home.png", "music-pick-desktop-studio.png", "music-pick-install.png"):
         pth = os.path.join(SHOTS, f)
         if os.path.exists(pth):

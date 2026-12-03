@@ -17,6 +17,7 @@
     wavePeaks: null,
     bpm: 120,
     start: 6,
+    songStart: 0,           // 원곡에서 잘라 낸 시작 위치(초) — 완성본의 0:00
     tail: 3,
     fade: 3,
     duck: 0.28,
@@ -62,6 +63,7 @@
         data.modes[m] = {
           bpm: state.mode === m ? state.bpm : undefined,
           start: state.mode === m ? state.start : undefined,
+          songStart: state.mode === m ? state.songStart : undefined,
           tail: state.mode === m ? state.tail : undefined,
           fade: state.mode === m ? state.fade : undefined,
           duck: state.mode === m ? state.duck : undefined,
@@ -164,10 +166,12 @@
       countCueId: C.countCueId(state.mode),
       tail: state.tail,
       fade: state.fade,
-      audioDur: state.track ? state.track.dur : 0
+      audioDur: state.track ? state.track.dur : 0,
+      songStart: state.songStart
     });
     renderTimeline();
     renderSummary();
+    updateSongStartHint();
     drawWave();
   }
 
@@ -507,7 +511,36 @@
     el.waveEnd.textContent = state.track ? C.fmtClock(state.track.dur) : '끝';
   }
 
-  /* ---------------------------------------------------------- 파형 */
+  /* ---------------------------------------------------------- 노래 시작 위치 표시 (파형 아래) */
+  function updateSongStartHint() {
+    if (!el.waveStart) return;
+    var ss = state.track ? C.normalizeSongStart(state.songStart, state.track.dur) : 0;
+    el.waveStart.textContent = '시작 ' + C.fmtClock(ss);
+    if (el.resetSongStart) el.resetSongStart.hidden = !(state.track && ss > 0.005);
+    if (el.waveTip) {
+      if (!state.track) {
+        el.waveTip.textContent = '노래를 올리면 파형을 밀어 시작 위치를 정할 수 있어요';
+      } else if (ss > 0.005) {
+        el.waveTip.textContent = '✂️ 원곡 ' + C.fmtClock(ss) + '부터 시작해요 · 완성본 노래 ' +
+          C.fmtLong(Math.max(0, state.track.dur - ss));
+      } else {
+        el.waveTip.textContent = '👆 파형을 밀면 노래 시작 위치를 정해요 · 꾹 누르면 정밀 조절';
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------- 파형
+   * 파형을 밀어 노래 시작 위치를 정합니다.
+   *  - 그냥 밀면 곡 전체 기준으로 빠르게
+   *  - 꾹 누르면(0.35초) 그 자리 ±12초로 확대되어 0.1초 단위 정밀 조절
+   */
+  function waveView() {
+    if (waveDrag && waveDrag.precision && waveDrag.viewFrom != null) {
+      return { from: waveDrag.viewFrom, to: waveDrag.viewTo };
+    }
+    return { from: 0, to: state.track ? state.track.dur : 1 };
+  }
+
   function drawWave() {
     var cv = el.wave;
     if (!cv) return;
@@ -527,16 +560,31 @@
 
     if (!state.track) return;
     var dur = state.track.dur || 1;
+    var view = waveView();
+    var span = Math.max(0.2, view.to - view.from);
+    function xOf(t) { return (t - view.from) / span * w; }
+
     var buckets = Math.max(48, Math.floor(w / 3.2));
-    var peaks = C.peaks(state.track.buffer, buckets);
+    var peaks;
+    if (view.from <= 0.001 && view.to >= dur - 0.001) {
+      if (!state.wavePeaks || state.wavePeaks.length !== buckets) state.wavePeaks = C.peaks(state.track.buffer, buckets);
+      peaks = state.wavePeaks;
+    } else if (waveDrag && waveDrag.precision && waveDrag.peaks && waveDrag.peaks.length === buckets) {
+      peaks = waveDrag.peaks;
+    } else {
+      peaks = C.peaksRange(state.track.buffer, view.from, view.to, buckets);
+    }
     var bw = w / buckets;
     var barW = Math.max(1.2, Math.min(3, bw * 0.62));
-    var startX = Math.min(w, Math.max(0, state.start / dur * w));
+    /* 모든 시각은 '노래 시작 위치'만큼 오른쪽으로 밀어 원곡 파형 위에 얹습니다 */
+    var ss = state.songStart || 0;
+    var ssX = Math.min(w, Math.max(0, xOf(ss)));
+    var startX = Math.min(w, Math.max(0, xOf(ss + state.start)));
 
     /* 끝 페이드 구간을 은은하게 표시 */
     if (state.timeline && state.timeline.fadeEnd > state.timeline.fadeStart) {
-      var fx = state.timeline.fadeStart / dur * w;
-      var fw = Math.max(2, (state.timeline.fadeEnd - state.timeline.fadeStart) / dur * w);
+      var fx = xOf(ss + state.timeline.fadeStart);
+      var fw = Math.max(2, (state.timeline.fadeEnd - state.timeline.fadeStart) / span * w);
       var grad = g.createLinearGradient(fx, 0, fx + fw, 0);
       grad.addColorStop(0, 'rgba(108,92,231,0)');
       grad.addColorStop(1, 'rgba(108,92,231,0.20)');
@@ -569,19 +617,54 @@
     /* 구령 위치 표시 */
     if (state.timeline) {
       state.timeline.items.forEach(function (it) {
-        var x = Math.min(w - 1, Math.max(0, it.start / dur * w));
+        var tx = ss + it.start;
+        if (tx < view.from - 0.5 || tx > view.to + 0.5) return;
+        var x2 = Math.min(w - 1, Math.max(0, xOf(tx)));
         g.fillStyle = 'rgba(108,92,231,.75)';
-        g.fillRect(Math.round(x), 3, 1.5, 8);
+        g.fillRect(Math.round(x2), 3, 1.5, 8);
       });
     }
 
-    /* 시작선 */
-    g.fillStyle = '#6c5ce7';
-    g.fillRect(Math.round(startX), 0, 2, h);
+    /* 노래 시작 위치(잘려 나가는 앞부분)는 흐리게 + 보라색 핸들 */
+    if (ssX > 1) {
+      g.fillStyle = 'rgba(120,126,150,0.16)';
+      g.fillRect(0, 0, ssX, h);
+    }
+    g.save();
+    g.strokeStyle = 'rgba(108,92,231,.9)';
+    g.lineWidth = 2.5;
     g.beginPath();
-    g.moveTo(Math.round(startX) - 4, 0);
-    g.lineTo(Math.round(startX) + 6, 0);
-    g.lineTo(Math.round(startX) + 1, 7);
+    g.moveTo(Math.min(w - 1, Math.max(1, Math.round(ssX))) + 0.5, 0);
+    g.lineTo(Math.min(w - 1, Math.max(1, Math.round(ssX))) + 0.5, h);
+    g.stroke();
+    g.restore();
+    /* 핸들 손잡이 동그라미 */
+    var knobX = Math.min(w - 8, Math.max(8, ssX));
+    g.beginPath();
+    g.arc(knobX, 11, 7, 0, Math.PI * 2);
+    g.fillStyle = '#fff';
+    g.fill();
+    g.lineWidth = 2.5;
+    g.strokeStyle = '#6c5ce7';
+    g.stroke();
+    g.beginPath();
+    g.arc(knobX, 11, 2.4, 0, Math.PI * 2);
+    g.fillStyle = '#6c5ce7';
+    g.fill();
+    if (ssX > 30) {
+      g.fillStyle = 'rgba(120,126,150,.9)';
+      g.font = '700 9.5px system-ui, -apple-system, sans-serif';
+      g.textBaseline = 'top';
+      g.fillText('✂️', Math.min(ssX - 16, w - 16), 5);
+    }
+
+    /* 구령 시작선 (얇은 삼각 표시) */
+    g.fillStyle = '#c026d3';
+    g.fillRect(Math.round(startX), h - 26, 1.5, 26);
+    g.beginPath();
+    g.moveTo(Math.round(startX) - 4, h - 26);
+    g.lineTo(Math.round(startX) + 6, h - 26);
+    g.lineTo(Math.round(startX) + 1, h - 19);
     g.closePath();
     g.fill();
   }
@@ -746,14 +829,17 @@
       dur: buffer.duration,
       sr: buffer.sampleRate,
       ch: buffer.numberOfChannels
-    });
+    }, { newSong: true });
     el.autoBpmBtn.hidden = false;
     autoDetectBpm(true);
     toast('노래를 불러왔어요 · ' + C.fmtLong(buffer.duration));
   }
 
-  /* 화면에 노래를 올린 상태로 만듭니다 (새로 올린 곡 · 기억해 둔 곡 모두) */
-  function applyTrackInfo(tr) {
+  /* 화면에 노래를 올린 상태로 만듭니다 (새로 올린 곡 · 기억해 둔 곡 모두)
+   * opts.newSong : 방금 새로 고른 파일 → 노래 시작 위치를 0:00으로
+   * opts.keepSongStart : 기억해 둔 곡을 되살림 → 저장해 둔 위치 유지 */
+  function applyTrackInfo(tr, opts) {
+    if (!(opts && opts.keepSongStart)) state.songStart = 0;
     state.track = tr;
     trackStore[state.mode] = tr;
     state.wavePeaks = null;
@@ -765,7 +851,8 @@
     el.trackName.textContent = tr.name;
     el.trackDur.textContent = C.fmtLong(tr.dur) + ' · ' + (tr.sr / 1000).toFixed(1) + 'kHz' +
       (tr.ch > 1 ? ' · 스테레오' : ' · 모노');
-    state.start = Math.min(state.start, Math.max(0, tr.dur - 0.2));
+    state.songStart = C.normalizeSongStart(state.songStart, tr.dur);
+    state.start = Math.min(state.start, Math.max(0, tr.dur - state.songStart - 0.2));
     el.startInput.value = C.fmtClock(state.start);
     el.bpmInput.value = fmtBpm(state.bpm);          // 저장해 둔 박자를 그대로 (자동 감지로 덮지 않음)
     el.bpmHint.className = 'hint';
@@ -791,7 +878,7 @@
           dur: buffer.duration,
           sr: buffer.sampleRate,
           ch: buffer.numberOfChannels
-        });
+        }, { keepSongStart: true });
         toast('지난번에 올린 노래를 그대로 불러왔어요');
       });
     }).catch(function (e) { console.warn('노래를 다시 불러오지 못했어요', e); });
@@ -861,6 +948,142 @@
     saveSettings();
   }
 
+  /* ---------------------------------------------------------- 노래 시작 위치 (후렴부터)
+   * 파형을 밀어서 정합니다. 정한 시각(songStart)은 완성본 노래의 0:00이 됩니다. */
+  function applySongStart(v, how) {
+    if (!state.track) { state.songStart = 0; updateSongStartHint(); return; }
+    var want = Math.max(0, Number(v) || 0);
+    var ss = C.normalizeSongStart(want, state.track.dur);
+    state.songStart = ss;
+    /* 구령 시작 시간도 완성본 길이 안으로 */
+    state.start = Math.min(state.start, Math.max(0, state.track.dur - ss - 0.2));
+    el.startInput.value = C.fmtClock(state.start);
+    state.playOffset = 0;
+    recompute(); saveSettings(); updatePlayerLabels();
+    /* 손을 떼면 원곡 미리듣기도 그 위치(후렴)부터 준비해 둡니다 */
+    if (songPlayerOffset < ss) { songPlayerOffset = ss; updateSongSeekUI(songPlayerOffset); }
+    if (how === 'wave') {
+      toast(ss > 0 ? '노래 시작을 ' + C.fmtClock(ss) + '로 맞췄어요' : '노래를 처음(0:00)부터 시작해요');
+    }
+  }
+
+  /* ---------------------------------------------------------- 파형 밀어 시작 위치 정하기
+   *  · 그냥 밀면 곡 전체(0:00~끝) 기준으로 쭉 이동
+   *  · 꾹 누르고 있으면(PRESS_MS) 그 자리 ±12초로 확대되어 0.1초 단위 정밀 조절
+   */
+  var waveDrag = null;
+  var WAVE_PRESS_MS = 350;     // 정밀 조절로 들어가는 꾹 누르기 시간
+  var WAVE_PRESS_TOL = 6;      // 이만큼 움직이면 '끄는 중'으로 보고 꾹 누르기를 취소
+  var WAVE_ZOOM_SPAN = 24;     // 정밀 조절 때 보여 주는 구간(초) — 앞뒤 ±12초
+
+  function waveTimeAt(clientX) {
+    var cv = el.wave;
+    var rect = cv.getBoundingClientRect();
+    var w = rect.width || 1;
+    var dur = state.track ? state.track.dur : 0;
+    var x = C.clamp(clientX - rect.left, 0, w);
+    return dur * (x / w);
+  }
+
+  function waveDragTo(clientX) {
+    if (!state.track) return;
+    /* 끄는 동안에는 파형·표시만 바로바로 (카드 전체를 다시 그리지 않아 부드럽습니다) */
+    state.songStart = C.normalizeSongStart(waveTimeAt(clientX), state.track.dur);
+    drawWave();
+    updateSongStartHint();
+  }
+
+  /* 정밀 조절 배지 (파형 위에 뜨는 0.1초 단위 시각) */
+  function updateWaveBadge() {
+    if (!el.waveBadge) return;
+    var on = !!(waveDrag && waveDrag.precision);
+    el.waveBadge.hidden = !on;
+    if (!on) return;
+    el.waveBadge.textContent = '🎯 정밀 조절 · ' + C.fmtTime(state.songStart);
+    /* 손잡이와 겹치지 않게 반대쪽에 띄웁니다 */
+    var view = waveView();
+    var span = Math.max(0.2, view.to - view.from);
+    var frac = (state.songStart - view.from) / span;
+    el.waveBadge.style.left = '';
+    el.waveBadge.style.right = '';
+    if (frac < 0.5) el.waveBadge.style.right = '8px';
+    else el.waveBadge.style.left = '8px';
+  }
+
+  function enterPrecision() {
+    if (!waveDrag || waveDrag.precision || !state.track) return;
+    var dur = state.track.dur;
+    var span = Math.min(WAVE_ZOOM_SPAN, dur);
+    var from = C.clamp(state.songStart - span / 2, 0, Math.max(0, dur - span));
+    waveDrag.precision = true;
+    waveDrag.entryX = waveDrag.lastX;
+    waveDrag.entrySs = state.songStart;
+    waveDrag.viewFrom = from;
+    waveDrag.viewTo = Math.min(dur, from + span);
+    waveDrag.peaks = C.peaksRange(state.track.buffer, waveDrag.viewFrom, waveDrag.viewTo,
+      Math.max(48, Math.floor((el.wave.clientWidth || 320) / 3.2)));
+    if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+    el.wave.dataset.precision = '1';
+    updateWaveBadge();
+    drawWave();
+  }
+
+  function bindWaveDrag() {
+    var cv = el.wave;
+    if (!cv) return;
+
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
+      e.preventDefault();
+      waveDrag = {
+        id: e.pointerId, startX: e.clientX, lastX: e.clientX,
+        precision: false, timer: setTimeout(enterPrecision, WAVE_PRESS_MS)
+      };
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      cv.classList.add('dragging');
+      waveDragTo(e.clientX);
+      updateWaveBadge();
+    });
+
+    cv.addEventListener('pointermove', function (e) {
+      if (!waveDrag || e.pointerId !== waveDrag.id) return;
+      e.preventDefault();
+      waveDrag.lastX = e.clientX;
+      if (waveDrag.precision) {
+        var rect = cv.getBoundingClientRect();
+        var w = rect.width || 1;
+        var span2 = waveDrag.viewTo - waveDrag.viewFrom;
+        var dt = (e.clientX - waveDrag.entryX) / w * span2;
+        var v = C.normalizeSongStart(waveDrag.entrySs + dt, state.track.dur);
+        state.songStart = Math.round(v * 10) / 10;      // 0.1초 단위
+        drawWave();
+        updateWaveBadge();
+        updateSongStartHint();
+        return;
+      }
+      if (Math.abs(e.clientX - waveDrag.startX) > WAVE_PRESS_TOL) {
+        if (waveDrag.timer) { clearTimeout(waveDrag.timer); waveDrag.timer = 0; }
+      }
+      waveDragTo(e.clientX);
+    });
+
+    function endDrag(e) {
+      if (!waveDrag || (e && e.pointerId !== waveDrag.id)) return;
+      if (waveDrag.timer) clearTimeout(waveDrag.timer);
+      waveDrag = null;
+      cv.classList.remove('dragging');
+      delete cv.dataset.precision;
+      try { if (e) cv.releasePointerCapture(e.pointerId); } catch (err) {}
+      updateWaveBadge();
+      drawWave();
+      applySongStart(state.songStart, 'wave');   // 확정: 타임라인·총 길이 다시 계산 + 저장
+      if (songPlayer) playSong(songPlayerOffset, { minSongStart: true });
+    }
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+  }
+
   /* ---------------------------------------------------------- 노래 미리 듣기 (원곡) */
   function stopSong() {
     if (songPlayer) {
@@ -888,7 +1111,7 @@
   var songPlayerOffset = 0;
   var songSeekTimer = 0;
 
-  function playSong(from) {
+  function playSong(from, opts) {
     if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
     stopMix();
     stopSong();
@@ -901,6 +1124,10 @@
     g.gain.value = 0.9;
     src.connect(g).connect(ctx.destination);
     var offset = C.clamp(from, 0, Math.max(0, state.track.dur - 0.05));
+    /* ▶ 로 들을 때는 잘린 앞부분을 건너뛰고 '노래 시작 위치'부터 */
+    if (opts && opts.minSongStart && state.songStart > 0.02 && offset < state.songStart) {
+      offset = Math.min(state.songStart, Math.max(0, state.track.dur - 0.05));
+    }
     src.start(t0, offset);
     songPlayer = { src: src, startedAt: t0, from: offset, raf: 0 };
     songPlayerOffset = offset;
@@ -920,7 +1147,9 @@
       stopSong();
       updateSongSeekUI(songPlayerOffset);
     } else {
-      playSong(songPlayerOffset >= (state.track ? state.track.dur - 0.2 : 0) ? 0 : songPlayerOffset);
+      playSong(songPlayerOffset >= (state.track ? state.track.dur - 0.2 : 0)
+        ? state.songStart || 0
+        : songPlayerOffset, { minSongStart: true });
     }
   }
 
@@ -990,18 +1219,34 @@
     master.connect(limiter);
     limiter.connect(dest);
 
+    /* 노래는 '노래 시작 위치'부터 재생합니다. 미리듣기·저장 모두 이 그래프 하나를 씁니다. */
+    var songStart = Math.max(0, Number(tl.songStart) || 0);
+    var FADE_IN = 0.35;              // 잘린 시작이 '툭' 끊기지 않게 아주 짧은 페이드인
     var music = ctx.createBufferSource();
     music.buffer = state.track.buffer;
     var duckG = ctx.createGain();
+    var fadeInG = ctx.createGain();
     var fadeG = ctx.createGain();
     var events = C.buildDuckEnvelope(tl.cueWindows, { duck: state.duck, total: tl.total });
     scheduleDuck(duckG.gain, events, base, from, tl.total);
     scheduleFade(fadeG.gain, tl, base, from);
-    music.connect(duckG); duckG.connect(fadeG); fadeG.connect(master);
+    if (songStart > 0.001) {
+      var nowGain = from >= FADE_IN ? 1 : Math.max(0.0001, from / FADE_IN);
+      fadeInG.gain.setValueAtTime(nowGain, base);
+      if (from < FADE_IN) fadeInG.gain.linearRampToValueAtTime(1, base + (FADE_IN - from));
+    } else {
+      fadeInG.gain.value = 1;
+    }
+    music.connect(duckG); duckG.connect(fadeInG); fadeInG.connect(fadeG); fadeG.connect(master);
     var playDur = Math.max(0.01, tl.total - from);
-    music.start(base, from, playDur);
+    var offset = Math.min(songStart + from, Math.max(0, music.buffer.duration - 0.02));
+    music.start(base, offset, Math.min(playDur, Math.max(0.01, music.buffer.duration - offset)));
     nodes.sources.push(music);
     nodes.master = master;
+    /* 테스트·확인용: 이 그래프가 원곡 어디서부터 도는지 */
+    nodes.info = { songStart: songStart, offset: offset, playDur: playDur, from: from, total: tl.total,
+      fadeIn: songStart > 0.001, fadeInSec: FADE_IN };
+    if (window.__musicpick) window.__musicpick.lastGraph = nodes.info;
 
     tl.items.forEach(function (it) {
       /* 카드의 동작 이름 + (켜져 있으면) 이어지는 📣 구령 */
@@ -1275,12 +1520,14 @@
     });
     state.bpm = 120;
     state.start = 6;
+    state.songStart = 0;
     state.items = C.defaultTimeline(mode);
 
     var saved = saveSettings._cache && saveSettings._cache.modes && saveSettings._cache.modes[mode];
     if (saved) {
       if (saved.bpm >= 40 && saved.bpm <= 240) state.bpm = saved.bpm;
       if (saved.start >= 0) state.start = saved.start;
+      if (saved.songStart >= 0) state.songStart = saved.songStart;   // 노래를 되살릴 때 곡 길이에 맞춰 다시 보정
       if (saved.tail >= 0) state.tail = saved.tail;
       if (saved.fade >= 0) state.fade = saved.fade;
       if (saved.duck >= 0 && saved.duck <= 1) state.duck = saved.duck;
@@ -1323,7 +1570,7 @@
 
     /* 이 모드에서 이미 올린 노래가 있으면 그대로 되살립니다 (메모리 → 기기 저장소) */
     if (trackStore[mode]) {
-      applyTrackInfo(trackStore[mode]);
+      applyTrackInfo(trackStore[mode], { keepSongStart: true });
     } else {
       state.track = null;
       restoreTrack(mode);
@@ -1391,9 +1638,17 @@
       else autoDetectBpm(true);
     });
 
+    /* 노래 시작 위치 — 파형을 밀어서 (꾹 누르면 정밀 조절) */
+    bindWaveDrag();
+    el.resetSongStart.addEventListener('click', function () {
+      if (!state.track) return;
+      applySongStart(0, 'wave');
+    });
+
     /* 시작 시간 */
     el.startInput.addEventListener('change', function () {
-      state.start = Math.min(C.parseClock(el.startInput.value), state.track ? Math.max(0, state.track.dur - 0.2) : 9999);
+      var maxStart = state.track ? Math.max(0, state.track.dur - state.songStart - 0.2) : 9999;
+      state.start = Math.min(C.parseClock(el.startInput.value), maxStart);
       el.startInput.value = C.fmtClock(state.start);
       state.playOffset = 0;
       recompute(); saveSettings(); updatePlayerLabels();
@@ -1403,7 +1658,7 @@
       if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
       var pos = songPlayer ? songPos() : songPlayerOffset;
       if (pos <= 0) { toast('먼저 노래를 재생한 뒤 눌러 주세요', true); return; }
-      state.start = Math.min(pos, Math.max(0, state.track.dur - 0.2));
+      state.start = Math.min(pos, Math.max(0, state.track.dur - state.songStart - 0.2));
       el.startInput.value = C.fmtClock(state.start);
       recompute(); saveSettings(); updatePlayerLabels();
       toast('구령 시작을 ' + C.fmtClock(state.start) + '로 맞췄어요');
@@ -1412,9 +1667,9 @@
     el.songRewind.addEventListener('click', function () {
       if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
       var wasPlaying = !!songPlayer;
-      songPlayerOffset = 0;
-      updateSongSeekUI(0);
-      if (wasPlaying) playSong(0);
+      songPlayerOffset = state.songStart || 0;
+      updateSongSeekUI(songPlayerOffset);
+      if (wasPlaying) playSong(songPlayerOffset);
     });
     el.songSeek.addEventListener('input', function () {
       if (!state.track) { el.songSeek.value = '0'; el.songSeek.style.setProperty('--p', '0%'); return; }
@@ -1606,8 +1861,9 @@
       backBtn: $('backBtn'),
       studioEmoji: $('studioEmoji'), studioTitle: $('studioTitle'), studioSub: $('studioSub'), studioMode: $('studioMode'),
       drop: $('drop'), dropHint: $('dropHint'), fileInput: $('fileInput'), trackBox: $('trackBox'), trackName: $('trackName'), trackDur: $('trackDur'),
-      changeTrack: $('changeTrack'), wave: $('wave'), waveEnd: $('waveEnd'),
+      changeTrack: $('changeTrack'), wave: $('wave'), waveEnd: $('waveEnd'), waveStart: $('waveStart'),
       bpmInput: $('bpmInput'), bpmMinus: $('bpmMinus'), bpmPlus: $('bpmPlus'), tapBtn: $('tapBtn'), bpmHint: $('bpmHint'), bpmTag: $('bpmTag'),
+      resetSongStart: $('resetSongStart'), waveTip: $('waveTip'), waveBadge: $('waveBadge'),
       startInput: $('startInput'), usePos: $('usePos'), songRewind: $('songRewind'), songPlay: $('songPlay'), songSeek: $('songSeek'), songTime: $('songTime'),
       groupTabs: $('groupTabs'), quickCues: $('quickCues'), cuePalette: $('cuePalette'), paletteTitle: $('paletteTitle'), addAllBtn: $('addAllBtn'),
       timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), timelineTip: $('tlTip'), clearList: $('clearList'),
@@ -1648,6 +1904,10 @@
     encodeMp3: encodeMp3,
     renderMix: renderMix,
     recompute: recompute,
-    save: save
+    save: save,
+    waveInfo: function () {
+      return waveDrag ? { precision: !!waveDrag.precision, from: waveDrag.viewFrom, to: waveDrag.viewTo,
+        songStart: state.songStart } : null;
+    }
   };
 })();

@@ -47,8 +47,8 @@
     var cue = C.pinnedCues(m)[0];
     ok(m + ' 바로 쓰는 구령 줄에 카운트인 1개', C.pinnedCues(m).length === 1 && !!cue);
     ok(m + ' 카운트인은 탭 그룹에 넣지 않음', !!cue && mode.groups.every(function (g) { return g.id !== cue.group; }));
-    ok(m + ' 카운트인 이름', !!cue && cue.label === '구령 (원 투 쓰리 포!)');
-    ok(m + ' 카운트인 읽기', !!cue && cue.say === '원! 투! 쓰리! 포!');
+    ok(m + ' 카운트인 이름', !!cue && cue.label === '구령 (3, 2, 1 GO!)');
+    ok(m + ' 카운트인 읽기', !!cue && cue.say === '3, 2, 1 GO!');
     ok(m + ' 카운트인 음성', !!cue && cue.file === 'audio/count_1234.wav');
     ok(m + ' 카운트인은 구령 종류', !!cue && cue.kind === 'cue');
     eq(m + ' 카운트인 기본 4박', cue && cue.beats, 4);
@@ -298,6 +298,52 @@
   eq('탭이 1개면 0', C.bpmFromTaps([1]), 0);
   ok('이상하게 빠른 탭은 무시', C.bpmFromTaps([0, 0.5, 0.51, 1.01]) >= 100);
 
+  /* ---------------------------------------------------------- 노래 시작 위치(트림) */
+  section('노래 시작 위치 (후렴부터 시작)');
+
+  near('보정: 음수는 0', C.normalizeSongStart(-5, 200), 0);
+  near('보정: 곡 길이 - 2초가 최대', C.normalizeSongStart(500, 200), 198);
+  near('보정: 곡이 2초보다 짧으면 0', C.normalizeSongStart(1, 1.5), 0);
+  near('보정: 숫자가 아니면 0', C.normalizeSongStart('abc', 200), 0);
+  near('보정: 소수 둘째 자리까지', C.normalizeSongStart(48.126, 200), 48.13);
+  near('보정: 곡 길이를 모르면 0', C.normalizeSongStart(30, 0), 0);
+
+  var trimTl = C.computeTimeline({
+    bpm: 120, start: 6,
+    items: [{ cueId: 'w01', beats: 16 }, { cueId: 'w02', beats: 16 }],
+    cueDur: { w01: 1.5, w02: 1.5 }, tail: 3, fade: 3, audioDur: 180, songStart: 48
+  });
+  near('남는 노래 길이 = 원곡 - 시작 위치', trimTl.songDur, 132);
+  near('원곡 시작 위치를 결과에 남김', trimTl.songStart, 48);
+  near('시각은 완성본 0:00 기준 그대로 (첫 구령 6초)', trimTl.items[0].start, 6);
+  near('총 길이는 남은 노래 안에서', trimTl.total, trimTl.natural);
+  ok('남은 노래가 넉넉하면 overrun 아님', trimTl.overrun === false);
+
+  var trimNear = C.computeTimeline({
+    bpm: 120, start: 6,
+    items: [{ cueId: 'w01', beats: 16 }, { cueId: 'w02', beats: 16 }],
+    cueDur: { w01: 1.5, w02: 1.5 }, tail: 3, fade: 3, audioDur: 30, songStart: 28
+  });
+  near('남은 노래가 2초면 총 길이 2초', trimNear.total, 2);
+  ok('남은 노래보다 길면 overrun 경고', trimNear.overrun === true);
+  near('페이드 끝은 총 길이', trimNear.fadeEnd, trimNear.total);
+  near('페이드는 남은 노래 안에서 시작', trimNear.fadeStart, 2 - 3 > trimNear.anchor ? 2 - 3 : trimNear.anchor);
+
+  var trimHuge = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'a', beats: 4 }],
+    cueDur: { a: 1 }, tail: 0, fade: 0, audioDur: 60, songStart: 999
+  });
+  near('범위를 넘는 값은 곡 끝 - 2초로', trimHuge.songStart, 58);
+  near('남은 노래 2초', trimHuge.songDur, 2);
+
+  var trimNone = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'a', beats: 4 }],
+    cueDur: { a: 1 }, tail: 0, fade: 0, audioDur: 60
+  });
+  near('songStart가 없으면 처음부터', trimNone.songStart, 0);
+  near('songStart가 없으면 예전처럼 여운·페이드로 끝', trimNone.total, trimNone.natural);
+  near('songStart가 없을 때 총 길이 1초', trimNone.total, 1);
+
   /* ---------------------------------------------------------- 표기 */
   section('시간 표기');
   eq('fmtTime 72.34 → 1:12.3', C.fmtTime(72.34), '1:12.3');
@@ -366,6 +412,30 @@
   var pk = C.peaks(fakeBuf, 10);
   eq('피크 10버킷', pk.length, 10);
   ok('앞쪽이 더 큼', pk[2] > pk[8], pk[2] + ' vs ' + pk[8]);
+
+  /* 파형 확대(정밀 조절)용 구간 피크 */
+  var mapBuf = {
+    numberOfChannels: 1,
+    length: 1000,
+    sampleRate: 1000,                        // 1초짜리 모노 버퍼
+    getChannelData: function () {
+      var a = new Float32Array(1000);
+      for (var i = 0; i < 1000; i++) a[i] = i < 500 ? 0.2 : 0.8;
+      return a;
+    }
+  };
+  var pr1 = C.peaksRange(mapBuf, 0, 0.5, 10);
+  eq('구간 피크 10버킷', pr1.length, 10);
+  near('앞 0.5초는 0.2', pr1[0], 0.2, 1e-6);
+  near('앞 구간 끝도 0.2', pr1[9], 0.2, 1e-6);
+  var pr2 = C.peaksRange(mapBuf, 0.5, 1.0, 10);
+  near('뒤 0.5초는 0.8', pr2[0], 0.8, 1e-6);
+  near('뒤 구간 끝도 0.8', pr2[9], 0.8, 1e-6);
+  var pr3 = C.peaksRange(mapBuf, 0.25, 0.75, 10);
+  ok('중간 구간은 앞은 작고 뒤는 큼', pr3[2] < 0.3 && pr3[7] > 0.7, [pr3[2], pr3[7]]);
+  eq('구간을 벗어나도 길이는 맞춰 줌', C.peaksRange(mapBuf, 2, 3, 5).length, 5);
+  eq('이상한 구간은 0으로', Array.from(C.peaksRange(mapBuf, 2, 3, 5)), [0, 0, 0, 0, 0]);
+  near('범위를 넘는 시작도 곡 안으로', C.peaksRange(mapBuf, -5, 0.5, 4)[0], 0.2, 0.2);
 
   /* ---------------------------------------------------------- 결과 */
   var passed = results.filter(function (r) { return r.section || r.pass; }).length;

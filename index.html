@@ -174,8 +174,17 @@
   .track-meta small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
   .link-btn{font-size:12px;font-weight:800;color:var(--accent);padding:8px 6px;border-radius:8px;white-space:nowrap}
 
-  #wave{display:block;width:100%;height:66px;margin-top:12px;border-radius:12px;background:#f7f7fd}
+  #wave{display:block;width:100%;height:66px;margin-top:12px;border-radius:12px;background:#f7f7fd;touch-action:none;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+  #wave.dragging{cursor:grabbing}
+  .wave-wrap{position:relative}
+  .wave-badge{position:absolute;top:6px;background:rgba(76,63,160,.94);color:#fff;
+    font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;pointer-events:none;white-space:nowrap;
+    box-shadow:0 3px 10px rgba(76,63,160,.28);letter-spacing:-.01em}
   .wave-cap{display:flex;justify-content:space-between;font-size:11px;color:#9aa0b8;margin-top:5px}
+  .wave-cap #waveStart{font-weight:700;color:#7c74c9}
+  .wave-tip{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:11px;color:#9aa0b8}
+  .wave-tip span{flex:1;min-width:0}
+  .wave-tip button{font-size:11px;font-weight:800;color:var(--accent);padding:3px 8px;border-radius:9px;background:var(--accent-soft);border:1px solid #ddd6ff;white-space:nowrap}
 
   /* BPM */
   .bpm-row{display:flex;align-items:stretch;gap:8px}
@@ -464,13 +473,13 @@
     <section class="how">
       <h3>이렇게 만들어져요</h3>
       <ul>
-        <li><span class="n">1</span><span><b>노래와 박자</b> — 노래를 올리면 BPM을 자동으로 찾고, 구령 시작 시간을 정해요.</span></li>
+        <li><span class="n">1</span><span><b>노래와 박자</b> — 노래를 올리면 BPM을 자동으로 찾고, 노래 시작 위치(후렴)와 구령 시작 시간을 정해요.</span></li>
         <li><span class="n">2</span><span><b>구령 순서</b> — 쓰는 구령만 눌러 담고, 박자 길이(4·8·16·32)를 고르면 시각이 자동 계산돼요.</span></li>
         <li><span class="n">3</span><span><b>미리 듣고 저장</b> — 덕킹·페이드까지 그대로 들려주고, <b>MP3</b>로 내려받아요.</span></li>
       </ul>
     </section>
 
-    <p class="foot-note">노래 파일은 기기 안에서만 처리돼요. 서버로 올리지 않습니다.<br>뮤직픽 v1.0 · 도장 수업 음원 스튜디오</p>
+    <p class="foot-note">노래 파일은 기기 안에서만 처리돼요. 서버로 올리지 않습니다.<br>뮤직픽 v9 · 도장 수업 음원 스튜디오</p>
   </div>
 </main>
 
@@ -492,7 +501,7 @@
         <span class="step-num">1</span>
         <div>
           <h3>노래 &amp; 박자</h3>
-          <p>노래를 올리고 박자·시작 시간을 맞춰 주세요</p>
+          <p>노래를 올리고 박자·시작 위치를 맞춰 주세요</p>
         </div>
       </div>
 
@@ -514,8 +523,15 @@
           </div>
           <button class="link-btn" id="changeTrack">바꾸기</button>
         </div>
-        <canvas id="wave" aria-label="노래 파형"></canvas>
-        <div class="wave-cap"><span>시작</span><span id="waveEnd">끝</span></div>
+        <div class="wave-wrap">
+          <canvas id="wave" aria-label="노래 파형 — 밀어서 노래 시작 위치 지정 (꾹 누르면 정밀 조절)"></canvas>
+          <div class="wave-badge" id="waveBadge" hidden>🎯 정밀 조절 · 0:00.0</div>
+        </div>
+        <div class="wave-cap"><span id="waveStart">시작 0:00</span><span id="waveEnd">끝</span></div>
+        <div class="wave-tip">
+          <span id="waveTip">👆 파형을 밀면 노래 시작 위치를 정할 수 있어요 · 꾹 누르면 정밀 조절</span>
+          <button type="button" id="resetSongStart" hidden>0:00으로</button>
+        </div>
       </div>
 
       <div class="field">
