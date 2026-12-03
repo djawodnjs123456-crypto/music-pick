@@ -1,0 +1,329 @@
+/*!
+ * 🎵 뮤직픽 단위 테스트
+ * 브라우저(tests/index.html)와 Node(node tests/test-core.js) 양쪽에서 실행됩니다.
+ */
+(function (root) {
+  'use strict';
+  var isNode = typeof module === 'object' && module.exports;
+  var C = isNode ? require('../js/core.js') : root.MusicPickCore;
+
+  var results = [];
+  function ok(name, cond, detail) {
+    results.push({ name: name, pass: !!cond, detail: cond ? '' : (detail || '') });
+  }
+  function eq(name, actual, expected) {
+    var a = JSON.stringify(actual), b = JSON.stringify(expected);
+    results.push({ name: name, pass: a === b, detail: a === b ? '' : ('기대 ' + b + ' / 실제 ' + a) });
+  }
+  function near(name, actual, expected, tol) {
+    var t = tol == null ? 0.001 : tol;
+    var pass = Math.abs(Number(actual) - Number(expected)) <= t;
+    results.push({ name: name, pass: pass, detail: pass ? '' : ('기대 ' + expected + ' / 실제 ' + actual) });
+  }
+  function section(t) { results.push({ section: t }); }
+
+  /* ---------------------------------------------------------- 카탈로그 */
+  section('구령 카탈로그');
+
+  var W = C.getMode('warmup'), R = C.getMode('rope');
+  ok('몸풀기 모드가 있음', !!W);
+  ok('줄넘기 모드가 있음', !!R);
+  eq('몸풀기 구령 18개 (16동작 + 시작/마무리)', W.cues.length, 18);
+  eq('줄넘기 구령 45개 (43기술 + 시작/마무리)', R.cues.length, 45);
+  eq('몸풀기 동작 16개', W.cues.filter(function (c) { return !c.kind; }).length, 16);
+  eq('줄넘기 기술 43개', R.cues.filter(function (c) { return !c.kind; }).length, 43);
+
+  eq('줄넘기 초급 18', C.cuesInGroup('rope', 'b').length, 18);
+  eq('줄넘기 중급 9', C.cuesInGroup('rope', 'i').length, 9);
+  eq('줄넘기 상급 16', C.cuesInGroup('rope', 'a').length, 16);
+  eq('몸풀기 서서 8', C.cuesInGroup('warmup', 'stand').length, 8);
+  eq('몸풀기 앉아서 8', C.cuesInGroup('warmup', 'sit').length, 8);
+
+  var allCues = W.cues.concat(R.cues);
+  var idSet = {};
+  ok('구령 id는 모두 고유', allCues.every(function (c) { return !idSet[c.id] && (idSet[c.id] = 1); }));
+  var fileSet = { warmup: {}, rope: {} };
+  ok('한 모드 안에서 음성 파일은 고유', ['warmup', 'rope'].every(function (m) {
+    return C.getMode(m).cues.every(function (c) {
+      if (fileSet[m][c.file]) return false;
+      fileSet[m][c.file] = 1; return true;
+    });
+  }));
+  ok('모든 음성 파일은 audio/*.wav', allCues.every(function (c) { return /^audio\/[a-z0-9_]+\.wav$/.test(c.file); }));
+  ok('모든 구령에 읽을 문장이 있음', allCues.every(function (c) { return c.say && c.say.trim().length > 0; }));
+  ok('모든 구령에 이름이 있음', allCues.every(function (c) { return c.label && c.label.trim().length > 0; }));
+  ok('시작·마무리 구령이 각각 하나', ['warmup', 'rope'].every(function (m) {
+    var cs = C.getMode(m).cues;
+    return cs.filter(function (c) { return c.kind === 'start'; }).length === 1 &&
+      cs.filter(function (c) { return c.kind === 'end'; }).length === 1;
+  }));
+
+  /* 요청받은 실제 기술 이름 */
+  var ropeLabels = R.cues.map(function (c) { return c.label; });
+  ['모아뛰기', '앞뒤이동뛰기', '좌우이동뛰기', '가위바위보뛰기', '2중뛰기', '더블스윙', 'CO', 'CC', 'SO', 'SC', 'DC',
+    '1.5중SO', '1.5중SC', '토드', '3중뛰기', '메간', 'OOC', 'OCO', 'CCO', 'COC', 'SCC', 'SCO', '인벌스토드', '엘리펀트토드'
+  ].forEach(function (n) {
+    ok('줄넘기 기술 "' + n + '" 포함', ropeLabels.indexOf(n) >= 0);
+  });
+  eq('CO는 "씨오"로 읽음', C.cueById('rope', 'r21').say, '씨오');
+  eq('1.5중SO는 "일점오중 에스오"로 읽음', C.cueById('rope', 'r26').say, '일점오중 에스오');
+  eq('2중뛰기는 "이중 뛰기"로 읽음', C.cueById('rope', 'r19').say, '이중 뛰기');
+  eq('시작 멘트(몸풀기)', C.cueById('warmup', 'w_start').say, '음악 몸풀기를 시작하겠습니다');
+  eq('시작 멘트(줄넘기)', C.cueById('rope', 'r_start').say, '음악 줄넘기를 시작하겠습니다');
+  eq('마무리 멘트', C.cueById('rope', 'r_end').say, '수고하셨습니다!');
+  eq('몸풀기 순서 5번은 허리돌려주기', C.cueById('warmup', 'w05').label, '허리돌려주기');
+
+  eq('몸풀기 기본 순서 18개', C.defaultTimeline('warmup').length, 18);
+  eq('줄넘기 기본 순서는 시작+마무리', C.defaultTimeline('rope').length, 2);
+  ok('기본 순서의 구령은 모두 존재', C.defaultTimeline('warmup').concat(C.defaultTimeline('rope')).every(function (it) {
+    return !!C.cueById('warmup', it.cueId) || !!C.cueById('rope', it.cueId);
+  }));
+
+  /* ---------------------------------------------------------- 박자 → 초 */
+  section('박자 → 초 계산');
+
+  near('16박자 @120 = 8초', C.beatsToSeconds(16, 120), 8);
+  near('4박자 @120 = 2초', C.beatsToSeconds(4, 120), 2);
+  near('8박자 @140 = 3.4286초', C.beatsToSeconds(8, 140), 60 / 140 * 8, 1e-6);
+  near('8박자 @90 = 5.3333초', C.beatsToSeconds(8, 90), 60 / 90 * 8, 1e-6);
+  near('초 → 박자 (4초 @120 = 8박)', C.secondsToBeats(4, 120), 8);
+  eq('이상한 박자는 기본 16으로', C.normalizeBeats('abc'), 16);
+  eq('0박자는 1로 보정', C.normalizeBeats(0), 1);
+
+  /* ---------------------------------------------------------- 타임라인 */
+  section('타임라인 계산');
+
+  var tl = C.computeTimeline({
+    bpm: 120, start: 12,
+    items: [{ cueId: 'w01', beats: 16 }, { cueId: 'w02', beats: 8 }],
+    cueDur: { w01: 2.0, w02: 2.0 }, tail: 3, fade: 3, audioDur: 0
+  });
+  near('첫 구령은 시작 시간(12초)', tl.items[0].start, 12);
+  near('둘째 구령은 12 + 8초', tl.items[1].start, 20);
+  near('구간 길이 16박 = 8초', tl.items[0].slot, 8);
+  near('프로그램 끝 24초', tl.programEnd, 24);
+  near('여운 시작 22초 (마지막 목소리 끝)', tl.anchor, 22);
+  near('총 길이 = 22 + 여운3 + 페이드3', tl.total, 28);
+  near('페이드 시작 25초', tl.fadeStart, 25);
+  near('페이드 끝 28초', tl.fadeEnd, 28);
+
+  var tl2 = C.computeTimeline({
+    bpm: 120, start: 12,
+    items: [{ cueId: 'w01', beats: 16 }, { cueId: 'w02', beats: 8 }],
+    cueDur: { w01: 2.0, w02: 2.0 }, tail: 3, fade: 3, audioDur: 26
+  });
+  near('노래가 짧으면 총 길이는 노래 길이', tl2.total, 26);
+  ok('노래보다 길게 나가면 overrun 경고', tl2.overrun === true);
+  near('짧은 노래에서 페이드 시작 보정', tl2.fadeStart, 23);
+
+  var tl3 = C.computeTimeline({ bpm: 120, start: 5, items: [], cueDur: {}, tail: 3, fade: 3, audioDur: 100 });
+  eq('구령이 없으면 아이템 0', tl3.items.length, 0);
+  near('구령이 없으면 총 길이 0', tl3.total, 0);
+
+  var tl4 = C.computeTimeline({ bpm: 100, start: 0, items: [{ cueId: 'a', beats: 4 }], cueDur: { a: 0.8 }, tail: 2, fade: 2, audioDur: 0 });
+  near('BPM 100에서 4박 = 2.4초', tl4.items[0].slot, 2.4);
+  near('여운2+페이드2 = 총 4.8초', tl4.total, 4.8);
+  eq('BPM은 30~300으로 보정', C.computeTimeline({ bpm: 900, start: 0, items: [], audioDur: 0 }).bpm, 300);
+
+  /* 순서 바꾸기 · 박자 바꾸기 */
+  var tl5 = C.computeTimeline({
+    bpm: 120, start: 0,
+    items: [{ cueId: 'a', beats: 4 }, { cueId: 'b', beats: 4 }, { cueId: 'c', beats: 4 }],
+    cueDur: { a: 1, b: 1, c: 1 }, tail: 0, fade: 0, audioDur: 0
+  });
+  eq('세 구령 시각', tl5.items.map(function (i) { return Math.round(i.start * 100) / 100; }), [0, 2, 4]);
+  var moved = [tl5.items[2], tl5.items[0], tl5.items[1]];
+  var tl6 = C.computeTimeline({
+    bpm: 120, start: 0,
+    items: moved.map(function (i) { return { cueId: i.cueId, beats: i.beats }; }),
+    cueDur: { a: 1, b: 1, c: 1 }, tail: 0, fade: 0, audioDur: 0
+  });
+  eq('순서를 바꾸면 시각도 따라감', tl6.items.map(function (i) { return i.cueId; }), ['c', 'a', 'b']);
+
+  /* ---------------------------------------------------------- 덕킹 */
+  section('자동 볼륨 조절(덕킹)');
+
+  var ev = C.buildDuckEnvelope([{ start: 12, end: 14 }], { duck: 0.28, attack: 0.15, release: 0.35, total: 30 });
+  near('구령 전에는 음악 100%', C.envelopeGainAt(ev, 11.0), 1, 1e-6);
+  near('구령 시작 순간 28%', C.envelopeGainAt(ev, 12.0), 0.28, 1e-6);
+  near('구령 중 28%', C.envelopeGainAt(ev, 13.0), 0.28, 1e-6);
+  near('구령 끝 28%', C.envelopeGainAt(ev, 14.0), 0.28, 0.001);
+  near('페이드 업 중간 64%', C.envelopeGainAt(ev, 14.175), 0.64, 0.01);
+  near('페이드 업 끝 100%', C.envelopeGainAt(ev, 14.35), 1, 0.01);
+  near('내려가는 중간도 선형', C.envelopeGainAt(ev, 11.925), 0.64, 0.01);
+  ok('이벤트는 시간 순서', ev.every(function (e, i) { return i === 0 || e.t >= ev[i - 1].t - 1e-9; }));
+  near('첫 이벤트는 0초 100%', ev[0].t, 0);
+
+  var ev2 = C.buildDuckEnvelope([{ start: 12, end: 14 }, { start: 14.2, end: 16 }], { duck: 0.3, attack: 0.15, release: 0.35, total: 30 });
+  near('붙어 있는 구령은 볼륨이 올라가지 않음', C.envelopeGainAt(ev2, 14.2), 0.3, 0.001);
+
+  var ev3 = C.buildDuckEnvelope([{ start: 5, end: 6 }, { start: 10, end: 11 }], { duck: 0.25, attack: 0.15, release: 0.35, total: 30 });
+  near('떨어진 구령 사이는 100%', C.envelopeGainAt(ev3, 8), 1, 1e-6);
+  near('두 번째 구령도 25%', C.envelopeGainAt(ev3, 10.5), 0.25, 1e-6);
+
+  var ev4 = C.buildDuckEnvelope([{ start: 29.9, end: 31 }], { duck: 0.2, attack: 0.15, release: 0.35, total: 30 });
+  near('총 길이를 넘는 부분은 잘림', C.envelopeGainAt(ev4, 30), 0.2, 0.001);
+  ok('총 길이 뒤 이벤트 없음', ev4.every(function (e) { return e.t <= 30 + 1e-9; }));
+
+  eq('mergeWindows: 겹치는 창 합치기', C.mergeWindows([{ start: 1, end: 3 }, { start: 2, end: 5 }, { start: 9, end: 10 }]),
+    [{ start: 1, end: 5 }, { start: 9, end: 10 }]);
+
+  /* ---------------------------------------------------------- 페이드 */
+  section('페이드 아웃');
+  near('페이드 전 100%', C.fadeGainAt(2, 3, 6), 1);
+  near('페이드 중간 50%', C.fadeGainAt(4.5, 3, 6), 0.5, 1e-6);
+  near('페이드 끝 0%', C.fadeGainAt(6, 3, 6), 0);
+  near('페이드 없으면 그대로', C.fadeGainAt(10, 5, 5), 0);
+
+  /* ---------------------------------------------------------- BPM */
+  section('BPM 감지 · 탭 템포');
+
+  function clickTrack(bpm, seconds, sr, withNoise) {
+    var n = Math.floor(seconds * sr);
+    var out = new Float32Array(n);
+    var beat = 60 / bpm;
+    var seed = 12345;
+    for (var t = 0; t < seconds - 0.01; t += beat) {
+      var i0 = Math.floor(t * sr);
+      var len = Math.floor(sr * 0.035);
+      for (var k = 0; k < len && i0 + k < n; k++) {
+        var env = Math.exp(-k / (sr * 0.007));
+        out[i0 + k] += Math.sin(2 * Math.PI * 70 * k / sr) * 0.8 * env;
+      }
+    }
+    if (withNoise) {
+      for (var i = 0; i < n; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        out[i] += ((seed / 4294967296) - 0.5) * 0.03;
+      }
+    }
+    return out;
+  }
+
+  var bpm120 = C.detectBpm(clickTrack(120, 20, 22050, true), 22050);
+  near('클릭 120BPM을 120으로 감지', bpm120.bpm, 120, 2);
+  ok('120BPM 확신도 있음', bpm120.confidence > 0.1, 'confidence=' + bpm120.confidence);
+
+  var bpm140 = C.detectBpm(clickTrack(140, 20, 22050, true), 22050);
+  near('클릭 140BPM을 140으로 감지', bpm140.bpm, 140, 2);
+
+  var silence = C.detectBpm(new Float32Array(22050 * 5), 22050);
+  eq('무음이면 확신도 0', Math.round(silence.confidence * 1000), 0);
+  eq('무음일 때 기본 120', silence.bpm, 120);
+
+  near('박자 접기 240 → 120', C.foldBpm(240), 120, 1e-6);
+  near('박자 접기 45 → 90', C.foldBpm(45), 90, 1e-6);
+
+  near('탭 0.5초 간격 → 120BPM', C.bpmFromTaps([0, 0.5, 1.0, 1.5]), 120, 0.01);
+  near('탭 0.4286초 → 140BPM', C.bpmFromTaps([1, 1.4286, 1.8572, 2.2858]), 140, 0.5);
+  eq('탭이 1개면 0', C.bpmFromTaps([1]), 0);
+  ok('이상하게 빠른 탭은 무시', C.bpmFromTaps([0, 0.5, 0.51, 1.01]) >= 100);
+
+  /* ---------------------------------------------------------- 표기 */
+  section('시간 표기');
+  eq('fmtTime 72.34 → 1:12.3', C.fmtTime(72.34), '1:12.3');
+  eq('fmtTime 8 → 0:08.0', C.fmtTime(8), '0:08.0');
+  eq('fmtClock 72.6 → 1:13', C.fmtClock(72.6), '1:13');
+  eq('fmtTime 9.999 → 0:10.0 (자리 올림)', C.fmtTime(9.999), '0:10.0');
+  eq('fmtTime 59.97 → 1:00.0 (분 올림)', C.fmtTime(59.97), '1:00.0');
+  eq('fmtTime 65.45 → 1:05.5', C.fmtTime(65.45), '1:05.5');
+  eq('fmtLong 60 → 1분', C.fmtLong(60), '1분');
+  eq('fmtLong 65 → 1분 5초', C.fmtLong(65), '1분 5초');
+  eq('fmtLong 45 → 45초', C.fmtLong(45), '45초');
+  near('parseClock "1:05"', C.parseClock('1:05'), 65);
+  near('parseClock "12"', C.parseClock('12'), 12);
+  near('parseClock "1:05.5"', C.parseClock('1:05.5'), 65.5);
+  near('parseClock "1분 5초"', C.parseClock('1분 5초'), 65);
+  near('parseClock 빈 값', C.parseClock(''), 0);
+
+  /* ---------------------------------------------------------- 파일 이름 */
+  section('저장 파일 이름');
+
+  eq('금지 문자는 공백으로', C.sanitizeFilename('뮤직픽:몸풀기/1', 'mp3'), '뮤직픽 몸풀기 1.mp3');
+  eq('확장자 하나만', C.sanitizeFilename('뮤직픽_음악몸풀기.mp3', 'mp3'), '뮤직픽_음악몸풀기.mp3');
+  eq('확장자를 WAV로 바꾸기', C.sanitizeFilename('뮤직픽_음악몸풀기.mp3', 'wav'), '뮤직픽_음악몸풀기.wav');
+  eq('빈 이름은 기본 이름', C.sanitizeFilename('   ', 'wav'), '뮤직픽_음원.wav');
+  eq('점만 있는 이름', C.sanitizeFilename('...', 'mp3'), '뮤직픽_음원.mp3');
+  ok('80자 제한', C.sanitizeFilename(new Array(120).join('가'), 'mp3').length <= 84);
+  eq('오늘 이름 (몸풀기)', C.defaultFilename('warmup', new Date(2026, 11, 3)), '뮤직픽_음악몸풀기_2026-12-03');
+  eq('오늘 이름 (줄넘기)', C.defaultFilename('rope', new Date(2026, 11, 3)), '뮤직픽_음악줄넘기_2026-12-03');
+
+  /* ---------------------------------------------------------- WAV */
+  section('WAV 인코딩');
+
+  var samples = new Float32Array(100);
+  for (var i = 0; i < 100; i++) samples[i] = Math.sin(i / 10) * 0.5;
+  var ab = C.encodeWav([samples], 44100);
+  var dv = new DataView(ab);
+  function str(off) { var s = ''; for (var i = 0; i < 4; i++) s += String.fromCharCode(dv.getUint8(off + i)); return s; }
+  eq('RIFF 헤더', str(0), 'RIFF');
+  eq('WAVE 헤더', str(8), 'WAVE');
+  eq('fmt 헤더', str(12), 'fmt ');
+  eq('data 헤더', str(36), 'data');
+  eq('채널 1', dv.getUint16(22, true), 1);
+  eq('샘플레이트 44100', dv.getUint32(24, true), 44100);
+  eq('16bit', dv.getUint16(34, true), 16);
+  eq('데이터 크기 = 100샘플 × 2바이트', dv.getUint32(40, true), 200);
+  eq('전체 크기 = 44 + 200', ab.byteLength, 244);
+  eq('RIFF 크기 필드', dv.getUint32(4, true), 236);
+  near('첫 샘플 값', dv.getInt16(44, true) / 32768, 0, 0.001);
+
+  var ab2 = C.encodeWav([new Float32Array([2, -2]), new Float32Array([0.5, 0.5])], 22050);
+  eq('스테레오 채널 2', new DataView(ab2).getUint16(22, true), 2);
+  eq('클리핑: 1.0으로 제한', new DataView(ab2).getInt16(44, true), 32767);
+  eq('클리핑: -1.0으로 제한', new DataView(ab2).getInt16(48, true), -32768);
+
+  /* ---------------------------------------------------------- 피크 */
+  section('파형 그리기');
+  var fakeBuf = {
+    numberOfChannels: 1,
+    length: 1000,
+    getChannelData: function () {
+      var a = new Float32Array(1000);
+      for (var i = 0; i < 1000; i++) a[i] = (i < 500 ? 0.5 : 0.1) * Math.sin(i);
+      return a;
+    }
+  };
+  var pk = C.peaks(fakeBuf, 10);
+  eq('피크 10버킷', pk.length, 10);
+  ok('앞쪽이 더 큼', pk[2] > pk[8], pk[2] + ' vs ' + pk[8]);
+
+  /* ---------------------------------------------------------- 결과 */
+  var passed = results.filter(function (r) { return r.section || r.pass; }).length;
+  var failed = results.filter(function (r) { return !r.section && !r.pass; });
+  var total = results.filter(function (r) { return !r.section; }).length;
+
+  if (isNode) {
+    results.forEach(function (r) {
+      if (r.section) console.log('\n[' + r.section + ']');
+      else console.log((r.pass ? '  ✓ ' : '  ✗ ') + r.name + (r.pass ? '' : '  << ' + r.detail));
+    });
+    console.log('\n' + (total - failed.length) + '/' + total + ' 통과');
+    if (failed.length) process.exitCode = 1;
+  } else {
+    var sum = document.getElementById('summary');
+    var out = document.getElementById('out');
+    sum.textContent = (failed.length ? '❌ ' : '✅ ') + (total - failed.length) + ' / ' + total + ' 통과' +
+      (failed.length ? ' · 실패 ' + failed.length : '');
+    sum.className = failed.length ? 'fail' : 'pass';
+    results.forEach(function (r) {
+      if (r.section) {
+        var h = document.createElement('div');
+        h.className = 'sec';
+        h.textContent = r.section;
+        out.appendChild(h);
+        return;
+      }
+      var d = document.createElement('div');
+      d.className = r.pass ? 'pass' : 'fail';
+      d.textContent = (r.pass ? '✓ ' : '✗ ') + r.name;
+      if (!r.pass && r.detail) {
+        var s = document.createElement('small');
+        s.textContent = ' ' + r.detail;
+        d.appendChild(s);
+      }
+      out.appendChild(d);
+    });
+    root.__testSummary = { total: total, failed: failed.length, passed: total - failed.length, failures: failed };
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

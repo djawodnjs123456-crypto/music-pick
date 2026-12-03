@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""🎵 뮤직픽 브라우저 검증
+
+1) tests/index.html 단위 테스트 전부 통과
+2) 구령 음성 62개 · 앱 파일 · lamejs 로컬 번들 모두 200/정상 확인
+3) 모바일(390×844): 홈 카드 2개 · 가로 넘침 0 · 노래 업로드 → BPM 자동 감지
+   → 구령 담기/박자 변경/순서 변경/삭제 → 미리 듣기 재생 → MP3 저장 → WAV 저장
+4) 데스크톱(1280×800): 2단 홈 · 가로 넘침 0
+5) 스크린샷 → downloads/music-pick-home.png, downloads/music-pick-studio.png
+
+    python3 tests/verify-browser.py
+"""
+import functools
+import http.server
+import json
+import math
+import os
+import socketserver
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import wave
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WS = os.path.dirname(ROOT)
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(WS, ".cache", "pw-browsers"))
+_libs = os.path.join(WS, ".cache", "deb", "libs", "usr", "lib", "x86_64-linux-gnu")
+if os.path.isdir(_libs):
+    os.environ["LD_LIBRARY_PATH"] = _libs + ((":" + os.environ["LD_LIBRARY_PATH"]) if os.environ.get("LD_LIBRARY_PATH") else "")
+
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+PORT = 8848
+BASE = "http://127.0.0.1:%d" % PORT
+SHOTS = os.path.join(WS, "downloads")
+os.makedirs(SHOTS, exist_ok=True)
+TMP = tempfile.mkdtemp(prefix="musicpick-")
+
+results = []
+_T0 = time.time()
+
+
+def check(name, cond, detail=""):
+    results.append((name, bool(cond), detail))
+    print(("  ✓ " if cond else "  ✗ ") + name + ("" if cond else "  << " + str(detail)))
+    return bool(cond)
+
+
+def section(t):
+    print("\n[%5.1fs] %s\n%s" % (time.time() - _T0, t, "=" * 74))
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def serve():
+    socketserver.TCPServer.allow_reuse_address = True
+    httpd = socketserver.TCPServer(("127.0.0.1", PORT), functools.partial(Quiet, directory=ROOT))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+def make_music(path, seconds=64.0, bpm=120.0, rate=44100):
+    """120BPM 킥 + 하이햇 + 낮은 패드가 있는 스테레오 WAV (자동 BPM 감지용)"""
+    n = int(seconds * rate)
+    beat = 60.0 / bpm
+    left = [0.0] * n
+    right = [0.0] * n
+    seed = 987654321
+
+    def rnd():
+        nonlocal seed
+        seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
+        return seed / 4294967296.0
+
+    # 킥 (매 박)
+    t = 0.0
+    while t < seconds - 0.05:
+        i0 = int(t * rate)
+        for k in range(int(rate * 0.16)):
+            i = i0 + k
+            if i >= n:
+                break
+            env = math.exp(-k / (rate * 0.045))
+            v = math.sin(2 * math.pi * (55 + 70 * math.exp(-k / (rate * 0.02))) * k / rate) * 0.55 * env
+            left[i] += v
+            right[i] += v
+        t += beat
+
+    # 하이햇 (반 박)
+    t = beat / 2
+    while t < seconds - 0.05:
+        i0 = int(t * rate)
+        for k in range(int(rate * 0.03)):
+            i = i0 + k
+            if i >= n:
+                break
+            env = math.exp(-k / (rate * 0.006))
+            v = (rnd() * 2 - 1) * 0.06 * env
+            left[i] += v
+            right[i] += v * 0.9
+        t += beat
+
+    # 낮은 패드 (2마디)
+    for i in range(n):
+        ph = i / rate
+        v = (math.sin(2 * math.pi * 110 * ph) + 0.5 * math.sin(2 * math.pi * 165 * ph)) * 0.05
+        env = 0.6 + 0.4 * math.sin(2 * math.pi * ph / 4.0)
+        left[i] += v * env * 0.9
+        right[i] += v * env
+
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        frames = bytearray()
+        for i in range(n):
+            l = max(-1.0, min(1.0, left[i]))
+            r = max(-1.0, min(1.0, right[i]))
+            frames += struct.pack("<hh", int(l * 32000), int(r * 32000))
+        w.writeframes(bytes(frames))
+    return path
+
+
+def no_h_overflow(page):
+    return page.evaluate("""() => {
+        const d = document.documentElement, b = document.body;
+        return Math.max(d.scrollWidth, b.scrollWidth) <= Math.ceil(window.innerWidth) + 1;
+    }""")
+
+
+def item_times(page):
+    return page.eval_on_selector_all("#timeline .item", "els => els.map(e => e.querySelector('.time').textContent)")
+
+
+def item_labels(page):
+    return page.eval_on_selector_all("#timeline .item", "els => els.map(e => e.querySelector('strong').textContent)")
+
+
+def add_cue(page, cue_id):
+    page.click("#cuePalette .chip[data-cue='%s']" % cue_id)
+    page.wait_for_timeout(120)
+
+
+def open_group(page, gid):
+    page.click("#groupTabs .tab[data-group='%s']" % gid)
+    page.wait_for_timeout(100)
+
+
+def main():
+    httpd = serve()
+    music = make_music(os.path.join(TMP, "test-120bpm.wav"), 64.0, 120.0)
+    print("테스트 노래: %.1fMB" % (os.path.getsize(music) / 1024 / 1024))
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+
+        # ---------------------------------------------------------- 1. 단위 테스트
+        section("1. 단위 테스트 (tests/index.html)")
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(BASE + "/tests/index.html")
+        page.wait_for_function("() => window.__testSummary", timeout=90000)
+        summary = page.evaluate("() => window.__testSummary")
+        check("단위 테스트 %d개 통과" % summary["total"], summary["failed"] == 0,
+              json.dumps(summary["failures"], ensure_ascii=False)[:900])
+        check("테스트 페이지 JS 오류 없음", not errors, errors)
+        page.close()
+
+        # ---------------------------------------------------------- 2. 자산
+        section("2. 구령 음성 · 앱 파일 · MP3 인코더")
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(BASE + "/index.html")
+        page.wait_for_selector("#hubCards")
+
+        audio_files = page.evaluate("""async () => {
+            const mode = window.MusicPickCore;
+            const files = [];
+            ['warmup','rope'].forEach(m => mode.getMode(m).cues.forEach(c => { if (!files.includes(c.file)) files.push(c.file); }));
+            const out = [];
+            for (const f of files) {
+                const r = await fetch(f);
+                const b = await r.arrayBuffer();
+                const dv = new DataView(b);
+                const riff = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+                out.push({ f, ok: r.ok, size: b.byteLength, riff, sr: dv.getUint32(24, true), bits: dv.getUint16(34, true) });
+            }
+            return out;
+        }""")
+        check("구령 음성 %d개 파일 모두 존재" % len(audio_files), all(a["ok"] for a in audio_files),
+              [a["f"] for a in audio_files if not a["ok"]])
+        check("모두 RIFF/WAV · 22050Hz · 16bit",
+              all(a["riff"] == "RIFF" and a["sr"] == 22050 and a["bits"] == 16 for a in audio_files),
+              [a for a in audio_files if a["riff"] != "RIFF" or a["sr"] != 22050])
+        total_audio = sum(a["size"] for a in audio_files)
+        check("음성 전체 용량 3MB 이하 (%.0fKB)" % (total_audio / 1024), total_audio < 3.2 * 1024 * 1024)
+
+        assets = page.evaluate("""async () => {
+            const list = ['js/core.js','js/app.js','js/vendor/lame.min.js','manifest.webmanifest','sw.js','install.html','icon-192.png','icon-512.png'];
+            const out = {};
+            for (const f of list) { const r = await fetch(f); out[f] = r.status; }
+            return out;
+        }""")
+        check("앱 파일 모두 200", all(v == 200 for v in assets.values()), assets)
+        lame = page.evaluate("() => ({ fn: typeof window.lamejs, enc: !!(window.lamejs && window.lamejs.Mp3Encoder) })")
+        check("lamejs 로컬 번들 로드 (CDN 없이)", lame["fn"] == "function" and lame["enc"], lame)
+
+        man = page.evaluate("""async () => {
+            const m = await (await fetch('manifest.webmanifest')).json();
+            return { name: m.name, short: m.short_name, display: m.display, icons: m.icons.length, start: m.start_url };
+        }""")
+        check("manifest 정상", man["short"] == "뮤직픽" and man["icons"] >= 3 and man["display"] == "fullscreen", man)
+
+        sw = page.evaluate("""async () => {
+            if (!('serviceWorker' in navigator)) return { sw: false };
+            const reg = await navigator.serviceWorker.ready;
+            for (let i = 0; i < 60; i++) {
+                const keys = await caches.keys();
+                if (keys.includes('musicpick-v1')) {
+                    const c = await caches.open('musicpick-v1');
+                    const n = (await c.keys()).length;
+                    return { sw: !!reg.active, keys, cached: n };
+                }
+                await new Promise(r => setTimeout(r, 500));
+            }
+            return { sw: !!reg.active, keys: await caches.keys(), cached: 0 };
+        }""")
+        check("서비스 워커 등록·캐시 준비 (musicpick-v1, %s개)" % sw.get("cached"),
+              sw.get("sw") and "musicpick-v1" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
+
+        # ---------------------------------------------------------- 3. 모바일 홈
+        section("3. 모바일 홈 (390×844)")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(BASE + "/index.html")
+        page.wait_for_selector("#hubCards")
+        check("홈 가로 넘침 없음", no_h_overflow(page))
+        cards = page.eval_on_selector_all("#hubCards .hub-card", "els => els.map(e => ([e.dataset.mode, e.querySelector('.hub-name').textContent]))")
+        check("홈 카드 정확히 2개", len(cards) == 2, cards)
+        check("카드: 음악 몸풀기 / 음악 줄넘기", cards == [["warmup", "음악 몸풀기"], ["rope", "음악 줄넘기"]], cards)
+        body_text = page.inner_text("body")
+        check("'+ 새 음악 메뉴 추가' 없음", "새 음악 메뉴" not in body_text)
+        check("헤더 '뮤직픽' · '도장 수업 음원 스튜디오'", "뮤직픽" in body_text and "도장 수업 음원 스튜디오" in body_text)
+        check("홈 JS 오류 없음", not errors, errors)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-home.png"), full_page=True)
+
+        # ---------------------------------------------------------- 4. 스튜디오
+        section("4. 음악 몸풀기 스튜디오")
+        errors.clear()
+        page.click("#hubCards .hub-card[data-mode='warmup']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        check("스튜디오 진입 · 가로 넘침 없음", no_h_overflow(page))
+        check("기본 순서 18개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 18)
+        check("1번 시작 멘트 0:06.0", item_times(page)[0] == "0:06.0", item_times(page)[:3])
+        check("2번 손목발목 0:10.0 (8박=4초)", item_times(page)[1] == "0:10.0", item_times(page)[:3])
+        check("기본 BPM 120", page.input_value("#bpmInput") == "120")
+
+        # 노래 올리기
+        page.set_input_files("#fileInput", music)
+        page.wait_for_selector("#trackBox:not([hidden])", timeout=60000)
+        page.wait_for_function("() => { const t = document.getElementById('bpmHint').textContent || ''; return t && t.indexOf('찾는 중') < 0; }", timeout=90000)
+        hint = page.inner_text("#bpmHint")
+        check("BPM 자동 감지 성공", "자동 감지" in hint, hint)
+        bpm_val = float(page.input_value("#bpmInput"))
+        check("업로드 후 BPM 자동 감지 120 (±2)", abs(bpm_val - 120) <= 2, bpm_val)
+        # 이후 시각 검증은 정확한 120으로 고정
+        page.fill("#bpmInput", "120")
+        page.dispatch_event("#bpmInput", "change")
+        page.wait_for_timeout(200)
+        check("파형 캔버스 그림", page.evaluate("""() => {
+            const c = document.getElementById('wave');
+            return c.width > 100 && c.height > 20;
+        }"""))
+        check("노래 길이 표시", "1분" in page.inner_text("#trackDur"), page.inner_text("#trackDur"))
+
+        # 구령 순서 짜기
+        page.click("#clearList")
+        page.wait_for_timeout(150)
+        check("전체 지우기 → 0개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 0)
+        check("빈 상태 안내 보임", page.is_visible("#timelineEmpty"))
+
+        open_group(page, "start"); add_cue(page, "w_start")
+        open_group(page, "stand"); add_cue(page, "w01"); add_cue(page, "w02")
+        open_group(page, "start"); add_cue(page, "w_end")
+        check("구령 4개 담김", page.eval_on_selector_all("#timeline .item", "e => e.length") == 4,
+              item_labels(page))
+        check("시각 0:06 · 0:10 · 0:18 · 0:26", item_times(page) == ["0:06.0", "0:10.0", "0:18.0", "0:26.0"], item_times(page))
+        check("타임라인 count 표시", page.inner_text("#timelineCount") == "4개")
+
+        # 박자 길이 변경
+        page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='4']")
+        page.wait_for_timeout(150)
+        check("2번을 4박자로 → 3번 시각 0:12.0", item_times(page)[2] == "0:12.0", item_times(page))
+        check("2번 행에 4박자 표시", page.eval_on_selector("#timeline .item:nth-child(2) .beats .on", "e => e.textContent") == "4")
+
+        # 순서 변경
+        page.click("#timeline .item:nth-child(2) [data-act='down']")
+        page.wait_for_timeout(150)
+        check("아래로 이동 → 순서 바뀜", item_labels(page)[1] == "깍지끼고 아래로 숙여주기", item_labels(page))
+        page.click("#timeline .item:nth-child(3) [data-act='up']")
+        page.wait_for_timeout(150)
+        check("위로 이동 → 원래 순서", item_labels(page)[1] == "손목발목 돌려주기", item_labels(page))
+
+        # 삭제
+        page.click("#timeline .item:nth-child(3) [data-act='del']")
+        page.wait_for_timeout(150)
+        check("구령 빼기 → 3개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 3)
+
+        # 요약
+        check("총 길이 표시", page.inner_text("#sumTotal") != "0:00", page.inner_text("#sumTotal"))
+        check("페이드 3초", page.inner_text("#sumFade") == "3초")
+
+        # ---------------------------------------------------------- 5. 미리 듣기
+        section("5. 미리 듣기 (덕킹 포함)")
+        page.click("#playBtn")
+        page.wait_for_timeout(1200)
+        t1 = page.inner_text("#prevTime")
+        playing = page.evaluate("() => !!window.__musicpick.state.playing")
+        check("재생 중 표시", playing)
+        check("재생 위치가 0:00보다 진행", t1 != "0:00", t1)
+        pos1 = page.evaluate("() => window.__musicpick.state.playOffset")
+        page.wait_for_timeout(900)
+        pos2 = page.evaluate("() => window.__musicpick.state.playOffset")
+        check("재생 위치가 계속 흐름", pos2 > pos1 + 0.3, "%s → %s" % (pos1, pos2))
+        check("구령 개수 표시", "3개" in page.inner_text("#playerSub"), page.inner_text("#playerSub"))
+        page.set_viewport_size({"width": 390, "height": 2080})
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.wait_for_timeout(450)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-studio.png"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(250)
+        page.click("#playBtn")
+        page.wait_for_timeout(200)
+        check("일시정지", page.evaluate("() => !window.__musicpick.state.playing"))
+
+        # seek 이동
+        page.evaluate("""() => {
+            const s = document.getElementById('seek');
+            s.value = 500; s.dispatchEvent(new Event('input', {bubbles:true}));
+        }""")
+        page.wait_for_timeout(150)
+        check("탐색바로 이동", page.inner_text("#prevTime") != "0:00", page.inner_text("#prevTime"))
+
+        # ---------------------------------------------------------- 5b. 실제 믹스 파형 분석
+        section("5b. 믹스 결과 분석 (덕킹 · 페이드)")
+        mix = page.evaluate("""async () => {
+            const M = window.__musicpick;
+            const saved = { items: M.state.items.slice(), bpm: M.state.bpm, start: M.state.start, duck: M.state.duck };
+            M.state.bpm = 120;
+            M.state.start = 6;
+            M.state.items = [
+                { cueId: 'w_start', beats: 8 },
+                { cueId: 'w01', beats: 16 },
+                { cueId: 'w02', beats: 16 },
+                { cueId: 'w_end', beats: 8 }
+            ];
+            M.recompute();
+            const tl = M.state.timeline;
+
+            const sr = 44100, win = Math.floor(sr * 0.1);
+            function lowBand(ch) {
+                let sig = Float32Array.from(ch);
+                const a = 1 - Math.exp(-2 * Math.PI * 150 / sr);
+                for (let pass = 0; pass < 4; pass++) {
+                    let y = 0;
+                    for (let i = 0; i < sig.length; i++) { y += a * (sig[i] - y); sig[i] = y; }
+                }
+                return sig;
+            }
+            function series(sig) {
+                const out = [];
+                for (let i = 0; i + win <= sig.length; i += win) {
+                    let s = 0;
+                    for (let k = 0; k < win; k += 4) s += sig[i + k] * sig[i + k];
+                    out.push(Math.sqrt(s / (win / 4)));
+                }
+                return out;
+            }
+            function mean(arr, a, b) {
+                const lo = Math.floor(a * 10), hi = Math.max(lo + 1, Math.floor(b * 10));
+                const v = arr.slice(Math.max(0, lo), Math.min(arr.length, hi));
+                return v.reduce((x, y) => x + y, 0) / Math.max(1, v.length);
+            }
+            async function probe(duck) {
+                M.state.duck = duck;
+                const chans = await M.renderMix();
+                const low = series(lowBand(chans[0]));
+                const wide = series(chans[0]);
+                return { low, wide };
+            }
+
+            const A = await probe(0.28);
+            const B = await probe(0);          // 구령 때 노래를 완전히 끔 → 목소리만 남아 누설량 측정
+            M.state.items = saved.items; M.state.bpm = saved.bpm; M.state.start = saved.start;
+            M.state.duck = saved.duck; M.recompute();
+
+            const cue1 = tl.items[1].start, cue2 = tl.items[2].start;
+            return {
+                before: mean(A.low, cue1 - 1.6, cue1 - 0.5),
+                during: mean(A.low, cue1 + 0.3, cue1 + 0.9),
+                duringMute: mean(B.low, cue1 + 0.3, cue1 + 0.9),
+                beforeWide: mean(A.wide, cue1 - 1.6, cue1 - 0.5),
+                duringWide: mean(A.wide, cue1 + 0.3, cue1 + 0.9),
+                recovery: mean(A.low, cue1 + 3.0, cue2 - 1.0),
+                body: mean(A.low, cue2 + 2.2, cue2 + 3.2),
+                tail: mean(A.low, tl.total - 0.6, tl.total - 0.15),
+                total: tl.total, items: tl.items.map(i => ({ start: i.start, cueId: i.cueId }))
+            };
+        }""")
+        M_, D_ = mix["before"], mix["during"]
+        leak2 = mix["duringMute"] ** 2
+        music_during = math.sqrt(max(0.0, D_ * D_ - leak2))
+        gain_est = music_during / max(1e-6, M_)
+        check("렌더된 음원에서 구령 때 노래가 28%%로 (실측 %.0f%%)" % (gain_est * 100),
+              0.16 <= gain_est <= 0.42, "before=%.4f during=%.4f leak=%.4f gain=%.3f" % (M_, D_, mix["duringMute"], gain_est))
+        check("구령 목소리는 그 위에 또렷하게 (전 %.3f → 중 %.3f)" % (mix["beforeWide"], mix["duringWide"]),
+              mix["duringWide"] > mix["beforeWide"] * 1.2, (mix["beforeWide"], mix["duringWide"]))
+        check("구령 뒤 노래 볼륨 회복 (%.3f / 전 %.3f)" % (mix["recovery"], M_), mix["recovery"] > M_ * 0.7, mix["recovery"])
+        check("끝이 페이드 아웃 (%.3f → %.3f)" % (mix["body"], mix["tail"]), mix["tail"] < mix["body"] * 0.45,
+              "body=%.4f tail=%.4f" % (mix["body"], mix["tail"]))
+        check("믹스 전체가 무음이 아님", max(mix["beforeWide"], mix["duringWide"]) > 0.05)
+
+        # ---------------------------------------------------------- 5c. 구령 타이밍
+        section("5c. 구령 타이밍 (박자에 0ms로 붙는가)")
+        sync = page.evaluate("""async () => {
+            const M = window.__musicpick;
+            const savedItems = M.state.items.slice();
+            const savedBpm = M.state.bpm, savedStart = M.state.start, savedDuck = M.state.duck;
+            M.state.bpm = 120; M.state.start = 6; M.state.duck = 0.28;
+            M.state.items = [
+                { cueId: 'w_start', beats: 8 },
+                { cueId: 'w01', beats: 16 },
+                { cueId: 'w03', beats: 16 },
+                { cueId: 'w_end', beats: 8 }
+            ];
+            M.recompute();
+            const tl = M.state.timeline;
+
+            /* 노래만 무음으로 바꿔 구령 목소리만 렌더 */
+            const origBuffer = M.state.track.buffer;
+            const dur = M.state.track.dur;
+            const sr = 44100;
+            const oc = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+            const silent = oc.createBuffer(2, Math.ceil(dur * sr), sr);
+            M.state.track.buffer = silent;
+            const chans = await M.renderMix();
+            M.state.track.buffer = origBuffer;
+            M.state.items = savedItems; M.state.bpm = savedBpm; M.state.start = savedStart;
+            M.state.duck = savedDuck; M.recompute();
+
+            const ch = chans[0];
+            const win = Math.floor(sr * 0.005);   // 5ms
+            function rms(a, b) {
+                let s = 0, n = 0;
+                for (let i = Math.floor(a * sr); i < Math.min(ch.length, Math.floor(b * sr)); i++) { s += ch[i] * ch[i]; n++; }
+                return n ? Math.sqrt(s / n) : 0;
+            }
+            return tl.items.map(it => ({
+                cueId: it.cueId, start: it.start,
+                pre: rms(it.start - 0.20, it.start - 0.04),
+                at: rms(it.start, it.start + 0.10),
+                peak: rms(it.start, it.start + 0.45)
+            }));
+        }""")
+        for row in sync:
+            ok_time = row["at"] > max(0.004, row["peak"] * 0.18) and row["pre"] < max(0.002, row["peak"] * 0.12)
+            check("구령 '%s' %.2f초에 정확히 시작 (전 %.4f → %.3f)" % (row["cueId"], row["start"], row["pre"], row["at"]),
+                  ok_time, row)
+        gaps = [round(sync[i + 1]["start"] - sync[i]["start"], 3) for i in range(len(sync) - 1)]
+        expect_gaps = [4.0, 8.0, 8.0]   # 시작 8박=4초, 동작 16박=8초
+        check("구령 간격이 박자와 일치 (%s)" % expect_gaps, gaps == expect_gaps, gaps)
+
+        # ---------------------------------------------------------- 6. 저장 (MP3 · WAV)
+        section("6. 저장 — MP3 기본 · 이름 변경 · WAV")
+        check("기본 저장 이름", page.input_value("#fileName").startswith("뮤직픽_음악몸풀기_"), page.input_value("#fileName"))
+        check("기본 형식 MP3 고음질(192)", "on" in (page.get_attribute("#fmtSeg button[data-kbps='192']", "class") or ""))
+        page.fill("#fileName", "테스트:음원/1")
+        page.wait_for_timeout(150)
+        check("파일 이름 미리보기 정리", page.inner_text("#fileNote") == "테스트 음원 1.mp3", page.inner_text("#fileNote"))
+        check("MP3 저장 버튼 라벨", "MP3" in page.inner_text("#saveLabel"), page.inner_text("#saveLabel"))
+
+        t0 = time.time()
+        with page.expect_download(timeout=120000) as dl:
+            page.click("#saveBtn")
+        mp3 = dl.value
+        dt = time.time() - t0
+        mp3_path = os.path.join(TMP, "out.mp3")
+        mp3.save_as(mp3_path)
+        size = os.path.getsize(mp3_path)
+        check("MP3 다운로드 완료 (%.1f초, %.0fKB)" % (dt, size / 1024), size > 60 * 1024, size)
+        check("MP3 파일 이름 규칙", mp3.suggested_filename == "테스트 음원 1.mp3", mp3.suggested_filename)
+        with open(mp3_path, "rb") as f:
+            head = f.read(4)
+        is_mp3 = head[:2] == b"\xff\xfb" or head[:3] == b"ID3" or head[:2] == b"\xff\xf3" or head[:2] == b"\xff\xfa"
+        check("MP3 헤더 정상", is_mp3, head)
+        # ffmpeg로 실제 MP3를 디코딩해 길이·채널 확인
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            ffmpeg_exe = "ffmpeg"
+        probe = subprocess.run([ffmpeg_exe, "-hide_banner", "-i", mp3_path], capture_output=True, text=True)
+        info = probe.stderr
+        import re as _re
+        dm = _re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", info)
+        mp3_sec = (int(dm.group(1)) * 3600 + int(dm.group(2)) * 60 + float(dm.group(3))) if dm else -1
+        timeline_total = page.evaluate("() => window.__musicpick.state.timeline.total")
+        check("MP3 실제 길이 %.2f초 = 화면 총 길이 %.2f초" % (mp3_sec, timeline_total), abs(mp3_sec - timeline_total) < 0.4,
+              (mp3_sec, timeline_total))
+        check("MP3 44.1kHz 스테레오", "44100 Hz, stereo" in info, [l for l in info.splitlines() if "Audio:" in l])
+
+        expect_kb = 192 * 1000 / 8 * page.evaluate("() => window.__musicpick.state.timeline.total")
+        check("MP3 용량이 192kbps·길이와 맞음 (%.0fKB ≈ %.0fKB)" % (size / 1024, expect_kb / 1024),
+              0.75 * expect_kb < size < 1.25 * expect_kb, (size, expect_kb))
+        page.wait_for_timeout(300)
+        check("저장 완료 안내", "저장했어요" in page.inner_text("#saveProgress") or "저장했어요" in page.inner_text("#toast"),
+              page.inner_text("#toast"))
+
+        # WAV
+        page.click("#fmtSeg button[data-fmt='wav']")
+        page.fill("#fileName", "테스트 음원 wav.mp3")
+        page.wait_for_timeout(100)
+        check("형식 바꾸면 확장자 표시 .wav", page.inner_text("#fileExt") == ".wav")
+        with page.expect_download(timeout=120000) as dl2:
+            page.click("#saveBtn")
+        wav = dl2.value
+        wav_path = os.path.join(TMP, "out.wav")
+        wav.save_as(wav_path)
+        with open(wav_path, "rb") as f:
+            wh = f.read(12)
+        with wave.open(wav_path) as w:
+            wav_sec, wav_ch, wav_sr = w.getnframes() / w.getframerate(), w.getnchannels(), w.getframerate()
+        check("WAV 다운로드 · 이름 규칙", wav.suggested_filename == "테스트 음원 wav.wav", wav.suggested_filename)
+        check("WAV 헤더 RIFF/WAVE", wh[:4] == b"RIFF" and wh[8:12] == b"WAVE", wh)
+        check("WAV 44.1kHz 스테레오 · 길이 %.1f초" % wav_sec, wav_sr == 44100 and wav_ch == 2 and 12 < wav_sec < 60,
+              (wav_sr, wav_ch, wav_sec))
+        check("WAV 길이 = 화면 총 길이", abs(wav_sec - page.evaluate("() => window.__musicpick.state.timeline.total")) < 1.0,
+              (wav_sec, page.evaluate("() => window.__musicpick.state.timeline.total")))
+
+        # 모드 전환 후에도 노래 유지
+        page.click("#backBtn")
+        page.wait_for_selector("#viewHome:not([hidden])")
+        page.click("#hubCards .hub-card[data-mode='rope']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        page.wait_for_timeout(300)
+        check("줄넘기 스튜디오 · 초급 18", page.eval_on_selector_all("#cuePalette .chip", "e => e.length") == 18,
+              page.eval_on_selector_all("#cuePalette .chip", "e => e.length"))
+        check("기본 순서 시작+마무리 2개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 2)
+        page.click("#addAllBtn")
+        page.wait_for_timeout(300)
+        check("초급 18개 모두 담기 → 20개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 20,
+              page.eval_on_selector_all("#timeline .item", "e => e.length"))
+        check("'모아뛰기' 첫 초급 구령 담김", "모아뛰기" in item_labels(page), item_labels(page)[:4])
+        page.click("#backBtn")
+        page.wait_for_timeout(200)
+        check("스튜디오 JS 오류 없음", not errors, errors[:3])
+
+        # ---------------------------------------------------------- 7. 데스크톱
+        section("7. 데스크톱 (1280×800)")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.goto(BASE + "/index.html")
+        page.wait_for_selector("#hubCards")
+        check("데스크톱 가로 넘침 없음", no_h_overflow(page))
+        boxes = page.eval_on_selector_all("#hubCards .hub-card", "els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width)]; })")
+        check("데스크톱 홈 2단 배치", len(boxes) == 2 and boxes[0][1] == boxes[1][1] and boxes[0][0] != boxes[1][0], boxes)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-desktop-home.png"))
+        page.click("#hubCards .hub-card[data-mode='warmup']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        check("데스크톱 스튜디오 넘침 없음", no_h_overflow(page))
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-desktop-studio.png"))
+        page.close()
+
+        # ---------------------------------------------------------- 8. 설치 페이지
+        section("8. 설치 페이지")
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(BASE + "/install.html")
+        page.wait_for_selector(".steps li")
+        check("설치 안내 3단계", page.eval_on_selector_all(".steps li", "e => e.length") == 3)
+        check("설치 페이지 넘침 없음", no_h_overflow(page))
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-install.png"), full_page=True)
+        page.close()
+
+        browser.close()
+    httpd.shutdown()
+
+    section("결과")
+    passed = sum(1 for _, ok_, _ in results if ok_)
+    total = len(results)
+    print("%d / %d 통과" % (passed, total))
+    for name, ok_, detail in results:
+        if not ok_:
+            print("  ✗ " + name + "  << " + str(detail))
+    print("\n스크린샷:")
+    for f in ("music-pick-home.png", "music-pick-studio.png", "music-pick-desktop-home.png",
+              "music-pick-desktop-studio.png", "music-pick-install.png"):
+        pth = os.path.join(SHOTS, f)
+        if os.path.exists(pth):
+            print("  %s  (%.0fKB)" % (pth, os.path.getsize(pth) / 1024))
+    sys.exit(0 if passed == total else 1)
+
+
+if __name__ == "__main__":
+    main()

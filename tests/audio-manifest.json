@@ -1,0 +1,312 @@
+{
+ "start_warmup": {
+  "text": "음악 몸풀기를 시작하겠습니다",
+  "sec": 1.889,
+  "onset_ms": 0.0
+ },
+ "warm_01": {
+  "text": "손목 발목 돌려주기",
+  "sec": 1.496,
+  "onset_ms": 0.0
+ },
+ "warm_02": {
+  "text": "깍지 끼고 아래로 숙여주기",
+  "sec": 1.71,
+  "onset_ms": 0.0
+ },
+ "warm_03": {
+  "text": "어깨 돌려주기",
+  "sec": 1.057,
+  "onset_ms": 0.0
+ },
+ "warm_04": {
+  "text": "목 돌려주기",
+  "sec": 0.963,
+  "onset_ms": 0.0
+ },
+ "warm_05": {
+  "text": "허리 돌려주기",
+  "sec": 1.002,
+  "onset_ms": 0.0
+ },
+ "warm_06": {
+  "text": "반대",
+  "sec": 0.544,
+  "onset_ms": 0.0
+ },
+ "warm_07": {
+  "text": "무릎 굽혔다 펴주기",
+  "sec": 1.409,
+  "onset_ms": 0.0
+ },
+ "warm_08": {
+  "text": "골반 눌러주기",
+  "sec": 1.06,
+  "onset_ms": 0.0
+ },
+ "warm_09": {
+  "text": "모두 앉아주세요",
+  "sec": 1.074,
+  "onset_ms": 0.0
+ },
+ "warm_10": {
+  "text": "손목 발목 털어주기",
+  "sec": 1.475,
+  "onset_ms": 0.0
+ },
+ "warm_11": {
+  "text": "앞으로 숙여주기",
+  "sec": 1.105,
+  "onset_ms": 0.0
+ },
+ "warm_12": {
+  "text": "발바닥 붙혀 털어주기",
+  "sec": 1.576,
+  "onset_ms": 0.0
+ },
+ "warm_13": {
+  "text": "발바닥 잡고 무릎 펴주기",
+  "sec": 1.874,
+  "onset_ms": 0.0
+ },
+ "warm_14": {
+  "text": "다리 벌려주기",
+  "sec": 1.005,
+  "onset_ms": 0.0
+ },
+ "warm_15": {
+  "text": "왼쪽으로 숙여주기",
+  "sec": 1.315,
+  "onset_ms": 0.0
+ },
+ "warm_16": {
+  "text": "왼쪽 앞뒤로 벌려주기",
+  "sec": 1.568,
+  "onset_ms": 0.0
+ },
+ "start_rope": {
+  "text": "음악 줄넘기를 시작하겠습니다",
+  "sec": 1.889,
+  "onset_ms": 0.0
+ },
+ "rope_01": {
+  "text": "모아뛰기",
+  "sec": 0.729,
+  "onset_ms": 0.0
+ },
+ "rope_02": {
+  "text": "앞뒤이동뛰기",
+  "sec": 1.022,
+  "onset_ms": 0.0
+ },
+ "rope_03": {
+  "text": "좌우이동뛰기",
+  "sec": 1.036,
+  "onset_ms": 0.0
+ },
+ "rope_04": {
+  "text": "트위스트뛰기",
+  "sec": 0.935,
+  "onset_ms": 0.0
+ },
+ "rope_05": {
+  "text": "앞뒤벌려모아뛰기",
+  "sec": 1.249,
+  "onset_ms": 0.0
+ },
+ "rope_06": {
+  "text": "좌우벌려모아뛰기",
+  "sec": 1.26,
+  "onset_ms": 0.0
+ },
+ "rope_07": {
+  "text": "좌우벌려교차뛰기",
+  "sec": 1.401,
+  "onset_ms": 0.1
+ },
+ "rope_08": {
+  "text": "번갈아뛰기",
+  "sec": 0.897,
+  "onset_ms": 0.0
+ },
+ "rope_09": {
+  "text": "엇걸어풀어뛰기",
+  "sec": 1.079,
+  "onset_ms": 0.0
+ },
+ "rope_10": {
+  "text": "번갈아 두박자뛰기",
+  "sec": 1.362,
+  "onset_ms": 0.0
+ },
+ "rope_11": {
+  "text": "앞흔들어뛰기",
+  "sec": 0.948,
+  "onset_ms": 0.0
+ },
+ "rope_12": {
+  "text": "뒤들어모아뛰기",
+  "sec": 1.071,
+  "onset_ms": 0.0
+ },
+ "rope_13": {
+  "text": "옆흔들어뛰기",
+  "sec": 0.987,
+  "onset_ms": 0.0
+ },
+ "rope_14": {
+  "text": "가위바위보뛰기",
+  "sec": 1.164,
+  "onset_ms": 0.0
+ },
+ "rope_15": {
+  "text": "느린 스윙",
+  "sec": 0.847,
+  "onset_ms": 0.0
+ },
+ "rope_16": {
+  "text": "빠른 스윙",
+  "sec": 0.805,
+  "onset_ms": 0.0
+ },
+ "rope_17": {
+  "text": "되돌리기",
+  "sec": 0.692,
+  "onset_ms": 0.0
+ },
+ "rope_18": {
+  "text": "되돌려뛰기",
+  "sec": 0.878,
+  "onset_ms": 0.0
+ },
+ "rope_19": {
+  "text": "이중 뛰기",
+  "sec": 0.786,
+  "onset_ms": 0.0
+ },
+ "rope_20": {
+  "text": "더블 스윙",
+  "sec": 0.83,
+  "onset_ms": 0.0
+ },
+ "rope_21": {
+  "text": "씨오",
+  "sec": 0.515,
+  "onset_ms": 0.0
+ },
+ "rope_22": {
+  "text": "씨씨",
+  "sec": 0.604,
+  "onset_ms": 0.0
+ },
+ "rope_23": {
+  "text": "에스오",
+  "sec": 0.619,
+  "onset_ms": 0.0
+ },
+ "rope_24": {
+  "text": "에스씨",
+  "sec": 0.742,
+  "onset_ms": 0.0
+ },
+ "rope_25": {
+  "text": "디씨",
+  "sec": 0.558,
+  "onset_ms": 0.0
+ },
+ "rope_26": {
+  "text": "일점오중 에스오",
+  "sec": 1.163,
+  "onset_ms": 0.0
+ },
+ "rope_27": {
+  "text": "일점오중 에스씨",
+  "sec": 1.276,
+  "onset_ms": 0.0
+ },
+ "rope_28": {
+  "text": "토드",
+  "sec": 0.474,
+  "onset_ms": 0.0
+ },
+ "rope_29": {
+  "text": "삼중 뛰기",
+  "sec": 0.952,
+  "onset_ms": 0.0
+ },
+ "rope_30": {
+  "text": "토드 스윙",
+  "sec": 0.769,
+  "onset_ms": 0.0
+ },
+ "rope_31": {
+  "text": "이비",
+  "sec": 0.524,
+  "onset_ms": 0.0
+ },
+ "rope_32": {
+  "text": "에이에스",
+  "sec": 0.669,
+  "onset_ms": 0.0
+ },
+ "rope_33": {
+  "text": "씨엘",
+  "sec": 0.562,
+  "onset_ms": 0.0
+ },
+ "rope_34": {
+  "text": "토드 이중 뛰기",
+  "sec": 1.094,
+  "onset_ms": 0.0
+ },
+ "rope_35": {
+  "text": "메간",
+  "sec": 0.531,
+  "onset_ms": 0.0
+ },
+ "rope_36": {
+  "text": "오오씨",
+  "sec": 0.664,
+  "onset_ms": 0.0
+ },
+ "rope_37": {
+  "text": "오씨오",
+  "sec": 0.658,
+  "onset_ms": 0.0
+ },
+ "rope_38": {
+  "text": "씨씨오",
+  "sec": 0.701,
+  "onset_ms": 0.0
+ },
+ "rope_39": {
+  "text": "씨오씨",
+  "sec": 0.75,
+  "onset_ms": 0.0
+ },
+ "rope_40": {
+  "text": "에스씨씨",
+  "sec": 0.921,
+  "onset_ms": 0.0
+ },
+ "rope_41": {
+  "text": "에스씨오",
+  "sec": 0.672,
+  "onset_ms": 0.0
+ },
+ "rope_42": {
+  "text": "인벌스 토드",
+  "sec": 1.066,
+  "onset_ms": 0.0
+ },
+ "rope_43": {
+  "text": "엘리펀트 토드",
+  "sec": 1.13,
+  "onset_ms": 0.0
+ },
+ "end": {
+  "text": "수고하셨습니다!",
+  "sec": 0.952,
+  "onset_ms": 0.0
+ }
+}

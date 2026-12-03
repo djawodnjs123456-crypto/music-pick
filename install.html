@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f7fb">
+<title>🎵 뮤직픽 (MUSIC PICK) 설치 안내</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#fff; --ink:#181a2e; --muted:#717892; --line:#e8eaf3;
+    --accent:#6c5ce7; --accent2:#8b7bff; --shadow:0 12px 32px rgba(24,26,46,.08);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100dvh; background:linear-gradient(180deg,#f9f9fd 0%,#f0f1fa 100%);
+    color:var(--ink); font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Helvetica Neue",Arial,sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:24px 16px;
+  }
+  .wrap{width:100%; max-width:470px; display:flex; flex-direction:column; gap:14px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:24px; padding:26px 22px; box-shadow:var(--shadow)}
+  .hero{text-align:center}
+  .icon{width:86px; height:86px; border-radius:22px; margin:0 auto 14px; display:block; box-shadow:0 10px 22px rgba(108,92,231,.22)}
+  h1{margin:0 0 6px; font-size:23px; font-weight:850; letter-spacing:-.03em}
+  .sub{margin:0; font-size:13.5px; color:var(--muted); line-height:1.55}
+  .pills{display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin:14px 0 18px}
+  .pill{font-size:11.5px; font-weight:800; padding:5px 10px; border-radius:999px; background:#f2f0ff; color:#5b4bd6; border:1px solid #e5e0ff}
+  .btns{display:flex; flex-direction:column; gap:9px}
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:8px; width:100%;
+    padding:14px 16px; border-radius:14px; border:0; cursor:pointer; font-size:15.5px; font-weight:800;
+    text-decoration:none; transition:transform .12s; font-family:inherit;
+  }
+  .btn:active{transform:scale(.985)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; box-shadow:0 8px 18px rgba(108,92,231,.28)}
+  .btn-sub{background:#f8f9fd; color:var(--ink); border:1px solid var(--line); font-size:13.5px; font-weight:700}
+  .guide h2{margin:0 0 12px; font-size:15.5px; font-weight:850; display:flex; align-items:center; gap:6px}
+  .tabs{display:flex; gap:6px; margin-bottom:14px}
+  .tab{
+    flex:1; padding:9px 6px; border-radius:10px; border:1px solid var(--line);
+    background:#f8f9fd; color:var(--muted); font-size:12.5px; font-weight:800; cursor:pointer; font-family:inherit;
+  }
+  .tab.on{background:#f0edff; color:var(--accent); border-color:#ddd6ff}
+  .steps{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:9px}
+  .steps li{
+    display:flex; gap:10px; align-items:flex-start; font-size:13.5px; line-height:1.55;
+    background:#fafbfe; border:1px solid #eef0f7; border-radius:12px; padding:10px 12px;
+  }
+  .steps b{color:var(--ink)}
+  .num{
+    flex:none; width:22px; height:22px; border-radius:999px; background:var(--accent); color:#fff;
+    font-size:11.5px; font-weight:800; display:flex; align-items:center; justify-content:center; margin-top:1px;
+  }
+  .toast{text-align:center; font-size:12.5px; font-weight:800; color:#0d9a6e; min-height:18px; margin-top:4px; line-height:1.4}
+  .foot{text-align:center; font-size:12px; color:#9aa0b8; line-height:1.6}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="card hero">
+    <img class="icon" src="icon-192.png" alt="뮤직픽 아이콘">
+    <h1>🎵 뮤직픽 (MUSIC PICK)</h1>
+    <p class="sub">도장 수업 음원 스튜디오<br>노래에 구령을 박자 맞춰 섞고 <b>MP3</b>로 저장</p>
+    <div class="pills">
+      <span class="pill">🧘 몸풀기 16구령</span>
+      <span class="pill">🪢 줄넘기 43구령</span>
+      <span class="pill">🎚️ 자동 덕킹·페이드</span>
+      <span class="pill">💾 MP3 저장</span>
+    </div>
+    <div class="btns">
+      <a class="btn btn-primary" href="./">뮤직픽 바로 실행하기</a>
+      <button class="btn btn-sub" id="copyBtn" type="button">설치 페이지 주소 복사하기</button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </section>
+
+  <section class="card guide">
+    <h2>바탕화면 / 홈 화면에 앱으로 설치하기</h2>
+    <div class="tabs" role="tablist">
+      <button class="tab" data-os="android" type="button">안드로이드</button>
+      <button class="tab" data-os="ios" type="button">아이폰</button>
+      <button class="tab" data-os="pc" type="button">PC 크롬</button>
+    </div>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <p class="foot">인터넷 연결·로그인 없이 무료로 쓰실 수 있어요.<br>노래 파일은 기기 안에서만 처리되고 어디로도 올라가지 않습니다.</p>
+</main>
+
+<script>
+(function () {
+  var GUIDES = {
+    android: [
+      '위의 <b>[뮤직픽 바로 실행하기]</b> 버튼을 눌러 크롬(Chrome)으로 엽니다.',
+      '카톡으로 열렸다면 오른쪽 위 <b>⋮ → 다른 브라우저로 열기</b>를 먼저 눌러 주세요.',
+      '크롬 오른쪽 위 <b>⋮ 메뉴 → 앱 설치</b>(또는 <b>홈 화면에 추가</b>)를 누르면 바탕화면에 아이콘이 생깁니다!'
+    ],
+    ios: [
+      '<b>Safari(사파리)</b>에서 위의 <b>[뮤직픽 바로 실행하기]</b> 버튼을 누릅니다.',
+      '화면 아래 가운데 <b>공유 버튼(□↑)</b>을 누릅니다.',
+      '<b>홈 화면에 추가</b>를 선택하고 오른쪽 위 <b>추가</b>를 누르면 완료!'
+    ],
+    pc: [
+      '크롬(Chrome) 또는 엣지(Edge)에서 <b>[뮤직픽 바로 실행하기]</b>를 누릅니다.',
+      '오른쪽 위 주소창 끝에 뜨는 <b>모니터+화살표(설치)</b> 아이콘을 클릭합니다.',
+      '<b>설치</b>를 누르면 창이 따로 뜨고, 구령 소리까지 모두 오프라인으로 쓸 수 있어요.'
+    ]
+  };
+
+  var ua = navigator.userAgent || '';
+  var cur = /iPhone|iPad|iPod/i.test(ua) ? 'ios' : (/Android/i.test(ua) ? 'android' : 'pc');
+  var tabs = document.querySelectorAll('.tab');
+  var steps = document.getElementById('steps');
+
+  function render(os) {
+    cur = os;
+    tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.os === os); });
+    steps.innerHTML = GUIDES[os].map(function (txt, idx) {
+      return '<li><span class="num">' + (idx + 1) + '</span><span>' + txt + '</span></li>';
+    }).join('');
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { render(t.dataset.os); }); });
+  render(cur);
+
+  var copyBtn = document.getElementById('copyBtn');
+  var toast = document.getElementById('toast');
+  copyBtn.addEventListener('click', function () {
+    var url = location.href.split('#')[0];
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        toast.textContent = '주소가 복사되었어요! 카톡에 붙여넣기 하세요.';
+      }).catch(function () { toast.textContent = url; });
+    } else { toast.textContent = url; }
+  });
+})();
+</script>
+</body>
+</html>
