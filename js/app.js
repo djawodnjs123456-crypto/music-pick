@@ -772,8 +772,8 @@
     el.bpmHint.textContent = '노래가 준비되어 있어요. 박자가 다르면 직접 고쳐 주세요.';
     if (!state.nameEdited) el.fileName.value = C.defaultFilename(state.mode);
     updateFileNote();
-    el.songBar.style.width = '0%';
-    el.songTime.textContent = '0:00 / ' + C.fmtClock(tr.dur);
+    songPlayerOffset = 0;
+    updateSongSeekUI(0);
     drawWave();
     recompute();
   }
@@ -871,11 +871,22 @@
     el.songPlay.textContent = '▶';
   }
 
+  function updateSongSeekUI(pos) {
+    var dur = state.track ? state.track.dur : 0;
+    var pct = dur > 0 ? Math.min(100, Math.max(0, pos / dur * 100)) : 0;
+    if (el.songSeek) {
+      el.songSeek.value = String(Math.round(pct * 10));
+      el.songSeek.style.setProperty('--p', pct + '%');
+    }
+    el.songTime.textContent = C.fmtClock(pos) + ' / ' + C.fmtClock(dur);
+  }
+
   function songPos() {
     if (!songPlayer) return songPlayerOffset;
     return songPlayer.from + Math.max(0, ac().currentTime - songPlayer.startedAt);
   }
   var songPlayerOffset = 0;
+  var songSeekTimer = 0;
 
   function playSong(from) {
     if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
@@ -897,8 +908,7 @@
     (function loop() {
       if (!songPlayer) return;
       var pos = songPos();
-      el.songBar.style.width = Math.min(100, pos / state.track.dur * 100) + '%';
-      el.songTime.textContent = C.fmtClock(pos) + ' / ' + C.fmtClock(state.track.dur);
+      updateSongSeekUI(pos);
       if (pos >= state.track.dur - 0.02) { stopSong(); return; }
       songPlayer.raf = raf(loop);
     })();
@@ -908,8 +918,7 @@
     if (songPlayer) {
       songPlayerOffset = songPos();
       stopSong();
-      el.songBar.style.width = Math.min(100, songPlayerOffset / state.track.dur * 100) + '%';
-      el.songTime.textContent = C.fmtClock(songPlayerOffset) + ' / ' + C.fmtClock(state.track.dur);
+      updateSongSeekUI(songPlayerOffset);
     } else {
       playSong(songPlayerOffset >= (state.track ? state.track.dur - 0.2 : 0) ? 0 : songPlayerOffset);
     }
@@ -1306,9 +1315,9 @@
     el.bpmTag.textContent = '';
     el.fileName.value = C.defaultFilename(mode);
     updateFileNote();
-    el.songBar.style.width = '0%';
-    el.songTime.textContent = '0:00 / 0:00';
     songPlayerOffset = 0;
+    if (el.songSeek) { el.songSeek.value = '0'; el.songSeek.style.setProperty('--p', '0%'); }
+    el.songTime.textContent = '0:00 / 0:00';
     el.trackName.textContent = '';
     el.trackDur.textContent = '';
 
@@ -1400,6 +1409,25 @@
       toast('구령 시작을 ' + C.fmtClock(state.start) + '로 맞췄어요');
     });
     el.songPlay.addEventListener('click', toggleSong);
+    el.songRewind.addEventListener('click', function () {
+      if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
+      var wasPlaying = !!songPlayer;
+      songPlayerOffset = 0;
+      updateSongSeekUI(0);
+      if (wasPlaying) playSong(0);
+    });
+    el.songSeek.addEventListener('input', function () {
+      if (!state.track) { el.songSeek.value = '0'; el.songSeek.style.setProperty('--p', '0%'); return; }
+      var pos = state.track.dur * (parseInt(el.songSeek.value, 10) / 1000);
+      songPlayerOffset = pos;
+      updateSongSeekUI(pos);
+      if (songPlayer) {
+        clearTimeout(songSeekTimer);
+        songSeekTimer = setTimeout(function () {
+          if (songPlayer) playSong(songPlayerOffset);
+        }, 70);
+      }
+    });
 
     /* 팔레트 */
     el.groupTabs.addEventListener('click', function (e) {
@@ -1580,7 +1608,7 @@
       drop: $('drop'), dropHint: $('dropHint'), fileInput: $('fileInput'), trackBox: $('trackBox'), trackName: $('trackName'), trackDur: $('trackDur'),
       changeTrack: $('changeTrack'), wave: $('wave'), waveEnd: $('waveEnd'),
       bpmInput: $('bpmInput'), bpmMinus: $('bpmMinus'), bpmPlus: $('bpmPlus'), tapBtn: $('tapBtn'), bpmHint: $('bpmHint'), bpmTag: $('bpmTag'),
-      startInput: $('startInput'), usePos: $('usePos'), songPlay: $('songPlay'), songBar: $('songBar'), songTime: $('songTime'),
+      startInput: $('startInput'), usePos: $('usePos'), songRewind: $('songRewind'), songPlay: $('songPlay'), songSeek: $('songSeek'), songTime: $('songTime'),
       groupTabs: $('groupTabs'), quickCues: $('quickCues'), cuePalette: $('cuePalette'), paletteTitle: $('paletteTitle'), addAllBtn: $('addAllBtn'),
       timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), timelineTip: $('tlTip'), clearList: $('clearList'),
       sumTotal: $('sumTotal'), sumCues: $('sumCues'), sumFade: $('sumFade'),

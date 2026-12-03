@@ -207,10 +207,12 @@
   }
   .start-row input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,92,231,.12)}
 
-  .songbar{display:flex;align-items:center;gap:10px;margin-top:9px;background:#f8f9fd;border:1px solid var(--line2);border-radius:14px;padding:8px 10px}
-  .play-sm{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:13px;flex:0 0 auto}
-  .songbar .bar{flex:1;height:6px;border-radius:999px;background:#e6e8f4;overflow:hidden}
-  .songbar .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px}
+  .songbar{display:flex;align-items:center;gap:8px;margin-top:9px;background:#f8f9fd;border:1px solid var(--line2);border-radius:14px;padding:8px 10px}
+  .play-sm{width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:13px;flex:0 0 auto}
+  .play-sm.rewind{background:#fff;color:var(--ink2);border:1px solid var(--line);font-size:12px}
+  .songbar input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;background:linear-gradient(90deg,var(--accent) var(--p,0%),#e3e5f2 var(--p,0%));outline:none;cursor:pointer}
+  .songbar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:2.5px solid #fff;box-shadow:0 2px 6px rgba(91,91,246,.35)}
+  .songbar input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:2.5px solid #fff;box-shadow:0 2px 6px rgba(91,91,246,.35)}
   .songbar time{font-size:11.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;flex:0 0 auto}
 
   /* 구령 팔레트 */
@@ -537,8 +539,9 @@
           <button class="btn-ghost" id="usePos">📍 현재 위치</button>
         </div>
         <div class="songbar">
+          <button class="play-sm rewind" id="songRewind" aria-label="처음으로" title="처음(0:00)으로">⏮</button>
           <button class="play-sm" id="songPlay" aria-label="노래 미리 듣기">▶</button>
-          <div class="bar"><i id="songBar"></i></div>
+          <input type="range" id="songSeek" min="0" max="1000" value="0" step="1" aria-label="노래 재생 위치">
           <time id="songTime">0:00 / 0:00</time>
         </div>
       </div>
