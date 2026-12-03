@@ -108,6 +108,14 @@ CLIPS = [
     ('end', '수고하셨습니다!'),
 ]
 
+# 📣 구령 카운트인 — 수업에서 바로 외치듯 조금 더 빠르고 밝게(rate/pitch 따로)
+PUNCHY_CLIPS = [
+    ('count_1234', '원, 투, 쓰리, 포!', '+8%', '+4Hz'),
+]
+
+# 전체 목록: (파일 이름, 읽을 문장, rate, pitch)
+ALL_CLIPS = [(n, t, RATE, PITCH) for n, t in CLIPS] + PUNCHY_CLIPS
+
 LEAD = 'silenceremove=start_periods=1:start_duration=0:start_threshold=-50dB:detection=peak'
 TRIM = LEAD + ',areverse,' + LEAD + ',areverse'
 MASTER = (
@@ -171,19 +179,19 @@ async def synth_all(jobs):
         raise SystemExit('edge_tts가 필요합니다: pip install edge-tts')
     sem = asyncio.Semaphore(3)
 
-    async def one(name, text):
+    async def one(name, text, rate, pitch):
         raw = os.path.join(OUT, '.raw-%s.mp3' % name)
         for attempt in range(4):
             try:
                 async with sem:
-                    await edge_tts.Communicate(text, voice=VOICE, rate=RATE, pitch=PITCH).save(raw)
+                    await edge_tts.Communicate(text, voice=VOICE, rate=rate, pitch=pitch).save(raw)
                 return
             except Exception as e:
                 if attempt == 3:
                     raise
                 await asyncio.sleep(1.5 * (attempt + 1))
 
-    await asyncio.gather(*(one(n, t) for n, t in jobs))
+    await asyncio.gather(*(one(n, t, r, p) for n, t, r, p in jobs))
 
 
 def main():
@@ -192,7 +200,7 @@ def main():
 
     if check:
         bad = []
-        for name, _ in CLIPS:
+        for name, _t, _r, _p in ALL_CLIPS:
             p = os.path.join(OUT, name + '.wav')
             if not os.path.exists(p):
                 bad.append(name + ' (없음)')
@@ -200,18 +208,18 @@ def main():
             info = wav_info(p)
             if info['sr'] != SR or info['ch'] != 1 or info['sw'] != 2:
                 bad.append('%s (형식 %s)' % (name, info))
-        print('검사: %d개 / 문제 %d개' % (len(CLIPS), len(bad)))
+        print('검사: %d개 / 문제 %d개' % (len(ALL_CLIPS), len(bad)))
         for b in bad:
             print('  ✗', b)
         raise SystemExit(1 if bad else 0)
 
-    todo = [(n, t) for n, t in CLIPS if not os.path.exists(os.path.join(OUT, n + '.wav'))
+    todo = [(n, t, r, p) for n, t, r, p in ALL_CLIPS if not os.path.exists(os.path.join(OUT, n + '.wav'))
             or '--force' in sys.argv]
-    print('생성 %d개 (전체 %d개)' % (len(todo), len(CLIPS)))
+    print('생성 %d개 (전체 %d개)' % (len(todo), len(ALL_CLIPS)))
     if todo:
         asyncio.run(synth_all(todo))
 
-    for name, text in todo:
+    for name, text, _rate, _pitch in todo:
         raw = os.path.join(OUT, '.raw-%s.mp3' % name)
         dst = os.path.join(OUT, name + '.wav')
         run([FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-i', raw,
@@ -225,8 +233,10 @@ def main():
 
     total = 0
     rows = []
-    for name, text in CLIPS:
+    for name, text, _rate, _pitch in ALL_CLIPS:
         p = os.path.join(OUT, name + '.wav')
+        if not os.path.exists(p):
+            continue
         i = wav_info(p)
         total += i['bytes']
         rows.append((name, text, i))

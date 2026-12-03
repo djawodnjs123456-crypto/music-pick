@@ -232,6 +232,8 @@
   .chip em{font-style:normal;font-size:14px;color:var(--accent);font-weight:800}
   .chip.kind-start{background:var(--accent-soft);border-color:#e0d9ff;color:#4f3fd0}
   .chip.kind-end{background:var(--mint-soft);border-color:#c8f0e1;color:#087a5b}
+  .chip.kind-cue{background:#fff4d6;border-color:#f3d98a;color:#8a5a00}
+  .chip.kind-cue em{color:#c98a00}
   .palette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
   .palette-head .t{font-size:12px;font-weight:800;color:var(--muted)}
   .auto-add{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-soft);border-radius:9px;padding:6px 10px}
@@ -245,8 +247,24 @@
   .item{
     border:1px solid var(--line);border-radius:14px;background:#fff;padding:9px 10px 9px 8px;
     transition:box-shadow .15s,border-color .15s;
+    -webkit-touch-callout:none;
   }
   .item.playing{border-color:#cfc6ff;box-shadow:0 0 0 3px rgba(108,92,231,.10)}
+  /* 길게 누른 뒤 끌어 순서 바꾸기 */
+  .item.dragging{opacity:.30;border-style:dashed;border-color:#b9adfb;box-shadow:none;background:#fbfaff;transition:none}
+  .item.drag-ghost{
+    position:fixed;z-index:80;pointer-events:none;margin:0;box-sizing:border-box;
+    border-color:#b9adfb;background:#fff;box-shadow:0 16px 36px rgba(108,92,231,.30);
+    transform:translate3d(0,0,0) scale(1.02);transition:none;
+  }
+  body.dnd-on{user-select:none;-webkit-user-select:none;cursor:grabbing}
+  body.dnd-on *{cursor:grabbing !important}
+  .grip{
+    flex:0 0 auto;width:14px;height:22px;display:grid;place-items:center;color:#c3c7d8;
+    font-size:14px;line-height:1;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;
+  }
+  .grip:active{color:var(--accent)}
+  .tl-tip{margin:6px 0 0;font-size:11.5px}
   .item-top{display:flex;align-items:center;gap:8px}
   .idx{
     flex:0 0 auto;min-width:22px;height:22px;padding:0 4px;border-radius:7px;background:#f3f4fa;color:#8a90a8;
@@ -482,7 +500,7 @@
             <button id="bpmMinus" aria-label="BPM 줄이기">−</button>
             <button id="bpmPlus" aria-label="BPM 늘리기">+</button>
           </div>
-          <input class="bpm-input" id="bpmInput" type="number" inputmode="decimal" min="40" max="240" step="1" value="120" aria-label="BPM">
+          <input class="bpm-input" id="bpmInput" type="number" inputmode="decimal" min="40" max="240" step="any" value="120" aria-label="BPM">
           <button class="btn-ghost" id="tapBtn">👆 탭 템포</button>
         </div>
         <p class="hint" id="bpmHint">노래를 올리면 박자를 자동으로 찾아 드려요.</p>
@@ -529,6 +547,7 @@
         <span class="hint" style="margin:0" id="tlHint"></span>
       </div>
       <ul class="timeline" id="timeline" data-testid="timeline"></ul>
+      <p class="hint tl-tip" id="tlTip" hidden>⠿ 카드를 0.2초 길게 누른 뒤 끌면 순서를 바꿀 수 있어요</p>
       <div class="empty" id="timelineEmpty">
         <b>아직 담긴 구령이 없어요.</b><br>
         위에서 쓰는 구령을 눌러 순서를 만들어 주세요.

@@ -20,19 +20,30 @@
    * ============================================================ */
 
   var GROUPS_WARMUP = [
+    { id: 'count', name: '구령', emoji: '📣' },
     { id: 'start', name: '시작·마무리', emoji: '♪' },
     { id: 'stand', name: '서서', emoji: '🧍' },
     { id: 'sit', name: '앉아서', emoji: '🪑' }
   ];
 
   var GROUPS_ROPE = [
+    { id: 'count', name: '구령', emoji: '📣' },
     { id: 'start', name: '시작·마무리', emoji: '♪' },
     { id: 'b', name: '초급', emoji: '🌱' },
     { id: 'i', name: '중급', emoji: '🔥' },
     { id: 'a', name: '상급', emoji: '⭐' }
   ];
 
+  /* 📣 구령 카운트인 — '원 투 쓰리 포!' 한 번에 세는 소리.
+     몸풀기·줄넘기 어느 쪽에서나 첫 탭에 바로 담을 수 있게 맨 앞 그룹에 둡니다.
+     담을 때 기본 4박(한 마디)이라 다음 동작이 바로 이어집니다. */
+  function countCue(id) {
+    return { id: id, label: '구령 (원 투 쓰리 포!)', say: '원! 투! 쓰리! 포!',
+      file: 'audio/count_1234.wav', group: 'count', kind: 'cue', beats: 4 };
+  }
+
   var WARMUP_CUES = [
+    countCue('w_count'),
     { id: 'w_start', label: '시작', say: '음악 몸풀기를 시작하겠습니다', file: 'audio/start_warmup.wav', group: 'start', kind: 'start' },
     { id: 'w01', label: '손목발목 돌려주기', say: '손목 발목 돌려주기', file: 'audio/warm_01.wav', group: 'stand' },
     { id: 'w02', label: '깍지끼고 아래로 숙여주기', say: '깍지 끼고 아래로 숙여주기', file: 'audio/warm_02.wav', group: 'stand' },
@@ -54,6 +65,7 @@
   ];
 
   var ROPE_CUES = [
+    countCue('r_count'),
     { id: 'r_start', label: '시작', say: '음악 줄넘기를 시작하겠습니다', file: 'audio/start_rope.wav', group: 'start', kind: 'start' },
 
     { id: 'r01', label: '모아뛰기', say: '모아뛰기', file: 'audio/rope_01.wav', group: 'b' },
@@ -112,6 +124,7 @@
       emoji: '🧘',
       subtitle: '스트레칭 구령을 박자에 맞춰',
       groups: GROUPS_WARMUP,
+      defaultGroup: 'stand',
       cues: WARMUP_CUES
     },
     rope: {
@@ -120,6 +133,7 @@
       emoji: '🪢',
       subtitle: '줄넘기 기술 43종목을 박자에 맞춰',
       groups: GROUPS_ROPE,
+      defaultGroup: 'b',
       cues: ROPE_CUES
     }
   };

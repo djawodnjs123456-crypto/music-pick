@@ -28,8 +28,8 @@
   var W = C.getMode('warmup'), R = C.getMode('rope');
   ok('몸풀기 모드가 있음', !!W);
   ok('줄넘기 모드가 있음', !!R);
-  eq('몸풀기 구령 18개 (16동작 + 시작/마무리)', W.cues.length, 18);
-  eq('줄넘기 구령 45개 (43기술 + 시작/마무리)', R.cues.length, 45);
+  eq('몸풀기 구령 19개 (16동작 + 구령 + 시작/마무리)', W.cues.length, 19);
+  eq('줄넘기 구령 46개 (43기술 + 구령 + 시작/마무리)', R.cues.length, 46);
   eq('몸풀기 동작 16개', W.cues.filter(function (c) { return !c.kind; }).length, 16);
   eq('줄넘기 기술 43개', R.cues.filter(function (c) { return !c.kind; }).length, 43);
 
@@ -38,6 +38,26 @@
   eq('줄넘기 상급 16', C.cuesInGroup('rope', 'a').length, 16);
   eq('몸풀기 서서 8', C.cuesInGroup('warmup', 'stand').length, 8);
   eq('몸풀기 앉아서 8', C.cuesInGroup('warmup', 'sit').length, 8);
+
+  /* 📣 구령(원 투 쓰리 포!) 카운트인 */
+  section('구령 카운트인 (원 투 쓰리 포!)');
+
+  ['warmup', 'rope'].forEach(function (m) {
+    var mode = C.getMode(m);
+    var group = mode.groups[0];
+    var cue = C.cuesInGroup(m, 'count')[0];
+    ok(m + ' 첫 탭이 구령 그룹', group.id === 'count' && group.name === '구령');
+    ok(m + ' 구령 탭에 카운트인 1개', C.cuesInGroup(m, 'count').length === 1 && !!cue);
+    ok(m + ' 카운트인 이름', !!cue && cue.label === '구령 (원 투 쓰리 포!)');
+    ok(m + ' 카운트인 읽기', !!cue && cue.say === '원! 투! 쓰리! 포!');
+    ok(m + ' 카운트인 음성', !!cue && cue.file === 'audio/count_1234.wav');
+    ok(m + ' 카운트인은 구령 종류', !!cue && cue.kind === 'cue');
+    eq(m + ' 카운트인 기본 4박', cue && cue.beats, 4);
+    ok(m + ' 카운트인은 기본 순서에 자동으로 안 들어감', C.defaultTimeline(m).every(function (it) {
+      return it.cueId.indexOf('count') < 0;
+    }));
+    ok(m + ' 기본 탭은 연습 그룹', mode.defaultGroup === (m === 'warmup' ? 'stand' : 'b'));
+  });
 
   var allCues = W.cues.concat(R.cues);
   var idSet = {};

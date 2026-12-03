@@ -152,6 +152,27 @@ def open_group(page, gid):
     page.wait_for_timeout(100)
 
 
+def cdp_touch(cdp, kind, x=0, y=0, tid=1):
+    """CDP로 진짜 터치 이벤트를 보냅니다 (touchStart / touchMove / touchEnd)."""
+    if kind == "touchEnd":
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        return
+    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [
+        {"x": x, "y": y, "id": tid, "radiusX": 6, "radiusY": 6, "force": 1}
+    ]})
+
+
+def center(page, selector, nth=0):
+    box = page.locator(selector).nth(nth).bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, box
+
+
+def grip_point(page, nth=0):
+    """카드 위쪽(이름 줄) — 버튼이 아닌 곳을 잡는 좌표."""
+    box = page.locator("#timeline .item").nth(nth).bounding_box()
+    return box["x"] + 90, box["y"] + 16, box
+
+
 def main():
     httpd = serve()
     music = make_music(os.path.join(TMP, "test-120bpm.wav"), 64.0, 120.0)
@@ -202,7 +223,7 @@ def main():
         check("음성 전체 용량 3MB 이하 (%.0fKB)" % (total_audio / 1024), total_audio < 3.2 * 1024 * 1024)
 
         assets = page.evaluate("""async () => {
-            const list = ['js/core.js','js/app.js','js/vendor/lame.min.js','manifest.webmanifest','sw.js','install.html','icon-192.png','icon-512.png'];
+            const list = ['js/core.js','js/app.js','js/vendor/lame.min.js','manifest.webmanifest','sw.js','install.html','icon-192.png','icon-512.png','audio/count_1234.wav'];
             const out = {};
             for (const f of list) { const r = await fetch(f); out[f] = r.status; }
             return out;
@@ -222,8 +243,8 @@ def main():
             const reg = await navigator.serviceWorker.ready;
             for (let i = 0; i < 60; i++) {
                 const keys = await caches.keys();
-                if (keys.includes('musicpick-v1')) {
-                    const c = await caches.open('musicpick-v1');
+                if (keys.includes('musicpick-v4')) {
+                    const c = await caches.open('musicpick-v4');
                     const n = (await c.keys()).length;
                     return { sw: !!reg.active, keys, cached: n };
                 }
@@ -231,8 +252,8 @@ def main():
             }
             return { sw: !!reg.active, keys: await caches.keys(), cached: 0 };
         }""")
-        check("서비스 워커 등록·캐시 준비 (musicpick-v1, %s개)" % sw.get("cached"),
-              sw.get("sw") and "musicpick-v1" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
+        check("서비스 워커 등록·캐시 준비 (musicpick-v4, %s개)" % sw.get("cached"),
+              sw.get("sw") and "musicpick-v4" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
 
         # ---------------------------------------------------------- 3. 모바일 홈
         section("3. 모바일 홈 (390×844)")
@@ -259,6 +280,17 @@ def main():
         check("1번 시작 멘트 0:06.0", item_times(page)[0] == "0:06.0", item_times(page)[:3])
         check("2번 손목발목 0:10.0 (8박=4초)", item_times(page)[1] == "0:10.0", item_times(page)[:3])
         check("기본 BPM 120", page.input_value("#bpmInput") == "120")
+        check("BPM 입력 step=any (소수 박자 허용)", page.get_attribute("#bpmInput", "step") == "any",
+              page.get_attribute("#bpmInput", "step"))
+        page.fill("#bpmInput", "141.3")
+        page.dispatch_event("#bpmInput", "change")
+        page.wait_for_timeout(150)
+        check("141.3 같은 소수 BPM도 유효", page.evaluate("() => document.getElementById('bpmInput').validity.valid") is True and
+              page.input_value("#bpmInput") == "141.3", page.input_value("#bpmInput"))
+        page.fill("#bpmInput", "120")
+        page.dispatch_event("#bpmInput", "change")
+        page.wait_for_timeout(150)
+        check("BPM 120으로 되돌림", page.input_value("#bpmInput") == "120")
 
         # 노래 올리기
         page.set_input_files("#fileInput", music)
@@ -292,6 +324,23 @@ def main():
         check("시각 0:06 · 0:10 · 0:18 · 0:26", item_times(page) == ["0:06.0", "0:10.0", "0:18.0", "0:26.0"], item_times(page))
         check("타임라인 count 표시", page.inner_text("#timelineCount") == "4개")
 
+        # 📣 구령(원 투 쓰리 포!) 카운트인
+        first_tab = page.eval_on_selector("#groupTabs .tab", "e => e.textContent")
+        check("첫 탭이 📣 구령", "구령" in first_tab, first_tab)
+        open_group(page, "count")
+        chips = page.eval_on_selector_all("#cuePalette .chip", "els => els.map(e => e.textContent)")
+        check("구령 탭에 카운트인 1개", len(chips) == 1 and "원 투 쓰리 포" in chips[0], chips)
+        check("카운트인은 노란 칩", "kind-cue" in page.eval_on_selector("#cuePalette .chip", "e => e.className"))
+        check("한 개짜리 그룹은 '모두 담기' 숨김", page.is_hidden("#addAllBtn"))
+        add_cue(page, "w_count")
+        check("카운트인 담기 → 5개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 5, item_labels(page))
+        check("카운트인 기본 4박", page.eval_on_selector("#timeline .item:nth-child(5) .beats .on", "e => e.textContent") == "4",
+              page.eval_on_selector("#timeline .item:nth-child(5) .beats", "e => e.textContent"))
+        check("카운트인 이름 표시", "원 투 쓰리 포" in item_labels(page)[4], item_labels(page)[4])
+        page.click("#timeline .item:nth-child(5) [data-act='del']")
+        page.wait_for_timeout(150)
+        check("카운트인 빼기 → 4개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 4)
+
         # 박자 길이 변경
         page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='4']")
         page.wait_for_timeout(150)
@@ -305,6 +354,100 @@ def main():
         page.click("#timeline .item:nth-child(3) [data-act='up']")
         page.wait_for_timeout(150)
         check("위로 이동 → 원래 순서", item_labels(page)[1] == "손목발목 돌려주기", item_labels(page))
+
+        # ---------------------------------------------------------- 4b. 길게 눌러 끌어 순서 바꾸기
+        section("4b. 길게 눌러 끌어 순서 바꾸기 (마우스 · 터치)")
+        check("끌기 안내 문구 보임", page.is_visible("#tlTip"))
+        check("⠿ 손잡이 표시", page.eval_on_selector_all("#timeline .grip", "e => e.length") == 4)
+
+        before = item_labels(page)
+        states_before = page.evaluate("() => window.__musicpick.state.items.map(i => i.cueId)")
+        page.evaluate("() => document.querySelector('#timeline .item').scrollIntoView({block:'center'})")
+        page.wait_for_timeout(300)
+
+        # 마우스로 1번 카드 꾹 눌렀다가 2번 카드 아래로 끌기
+        x1, y1, b1 = grip_point(page, 0)
+        x2, y2, b2 = center(page, "#timeline .item", 1)
+        page.mouse.move(x1, y1)
+        page.mouse.down()
+        page.wait_for_timeout(100)
+        check("100ms에는 아직 안 들림 (짧은 누름)", page.eval_on_selector_all("#timeline .item.dragging", "e => e.length") == 0)
+        page.wait_for_timeout(240)
+        check("길게 누르면 카드가 들림", page.eval_on_selector_all("#timeline .item.dragging", "e => e.length") == 1,
+              page.eval_on_selector_all("#timeline .item.dragging", "e => e.length"))
+        check("끌리는 카드 그림자", page.eval_on_selector_all(".drag-ghost", "e => e.length") == 1)
+        ghost_tr = page.eval_on_selector(".drag-ghost", "e => getComputedStyle(e).transform")
+        check("끌리는 카드가 살짝 커짐 (scale 1.02)", "1.02" in ghost_tr.replace(" ", ""), ghost_tr)
+        page.mouse.move(x2, b2["y"] + b2["height"] * 0.7, steps=10)
+        page.wait_for_timeout(150)
+        live = item_labels(page)
+        check("끄는 중에 실시간으로 순서가 바뀜", live[0] == before[1] and live[1] == before[0], live)
+        page.mouse.up()
+        page.wait_for_timeout(250)
+        check("놓으면 카드가 제자리", page.eval_on_selector_all(".drag-ghost, #timeline .item.dragging", "e => e.length") == 0)
+        after = item_labels(page)
+        check("놓은 뒤 순서가 그대로 남음", after[0] == before[1] and after[1] == before[0], after)
+        check("state.items 순서도 바뀜", page.evaluate("() => window.__musicpick.state.items.map(i => i.cueId)") ==
+              states_before[1:2] + states_before[0:1] + states_before[2:],
+              (states_before, page.evaluate("() => window.__musicpick.state.items.map(i => i.cueId)")))
+        check("순서 바꾸면 시각도 다시 계산", item_times(page)[0] == "0:06.0" and len(set(item_times(page))) == 4, item_times(page))
+        check("끌기 뒤 가로 넘침 없음", no_h_overflow(page))
+
+        # 버튼을 꾹 눌러도 끌기가 시작되지 않음
+        page.locator("#timeline .item:nth-child(1) .beats button[data-beats='8']").scroll_into_view_if_needed()
+        page.wait_for_timeout(200)
+        bx, by, _ = center(page, "#timeline .item:nth-child(1) .beats button[data-beats='8']")
+        page.mouse.move(bx, by)
+        page.mouse.down()
+        page.wait_for_timeout(320)
+        check("박자 버튼을 길게 눌러도 안 들림", page.eval_on_selector_all("#timeline .item.dragging", "e => e.length") == 0)
+        page.mouse.up()
+        page.wait_for_timeout(150)
+        check("버튼 누름은 그대로 동작 (8박 적용)",
+              page.eval_on_selector("#timeline .item:nth-child(1) .beats .on", "e => e.textContent") == "8",
+              page.eval_on_selector("#timeline .item:nth-child(1) .beats", "e => e.textContent"))
+
+        # 터치: 그냥 쓸면 스크롤, 길게 눌렀다 끌면 순서 이동
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+        page.evaluate("() => document.querySelector('#timeline .item').scrollIntoView({block:'center'})")
+        page.wait_for_timeout(200)
+        tx, ty, tb = grip_point(page, 1)
+        y0 = page.evaluate("() => window.scrollY")
+        cdp_touch(cdp, "touchStart", tx, ty)
+        for k in range(1, 6):
+            cdp_touch(cdp, "touchMove", tx, ty + k * 14)
+            page.wait_for_timeout(16)
+        cdp_touch(cdp, "touchEnd")
+        page.wait_for_timeout(300)
+        check("바로 쓸면 끌기 안 되고 화면이 스크롤됨",
+              page.eval_on_selector_all("#timeline .item.dragging", "e => e.length") == 0 and
+              abs(page.evaluate("() => window.scrollY") - y0) > 20,
+              (y0, page.evaluate("() => window.scrollY")))
+
+        page.evaluate("() => document.querySelector('#timeline .item').scrollIntoView({block:'center'})")
+        page.wait_for_timeout(200)
+        tb_before = item_labels(page)
+        x1, y1, b1 = grip_point(page, 0)
+        x2, y2, b2 = center(page, "#timeline .item", 2)
+        cdp_touch(cdp, "touchStart", x1, y1)
+        page.wait_for_timeout(330)
+        check("터치로 길게 눌러도 카드가 들림", page.eval_on_selector_all("#timeline .item.dragging", "e => e.length") == 1)
+        for k in range(1, 11):
+            cdp_touch(cdp, "touchMove", x1, y1 + (y2 + b2["height"] * 0.3 - y1) * k / 10)
+            page.wait_for_timeout(20)
+        page.wait_for_timeout(150)
+        check("터치로 끄는 중 순서 바뀜", item_labels(page)[2] == tb_before[0], item_labels(page))
+        cdp_touch(cdp, "touchEnd")
+        page.wait_for_timeout(300)
+        tb_after = item_labels(page)
+        check("터치로 놓으면 순서 저장", tb_after[2] == tb_before[0] and tb_after[0] == tb_before[1], (tb_before, tb_after))
+        check("터치 끌기 뒤 state 반영",
+              page.evaluate("() => window.__musicpick.state.items.map(i => i.cueId)").index("w01") == 2,
+              page.evaluate("() => window.__musicpick.state.items.map(i => i.cueId)"))
+        check("터치 끌기 뒤 남은 그림자 없음", page.eval_on_selector_all(".drag-ghost, #timeline .item.dragging", "e => e.length") == 0)
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.wait_for_timeout(150)
 
         # 삭제
         page.click("#timeline .item:nth-child(3) [data-act='del']")
@@ -559,6 +702,84 @@ def main():
         page.click("#backBtn")
         page.wait_for_timeout(200)
         check("스튜디오 JS 오류 없음", not errors, errors[:3])
+
+        # ---------------------------------------------------------- 6b. 노래 기억 (IndexedDB)
+        section("6b. 노래 기억 — 나우/앱을 꺼도 그대로")
+        page.click("#hubCards .hub-card[data-mode='warmup']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        page.wait_for_timeout(400)
+        check("모드 전환 뒤에도 노래 유지", page.is_visible("#trackBox"), page.inner_text("#trackName"))
+        page.fill("#bpmInput", "128")
+        page.dispatch_event("#bpmInput", "change")
+        page.wait_for_timeout(200)
+
+        rec = page.evaluate("""() => new Promise(res => {
+            const r = indexedDB.open('musicpick_db', 1);
+            r.onsuccess = () => {
+                const db = r.result;
+                const tx = db.transaction('tracks', 'readonly');
+                const g = tx.objectStore('tracks').get('warmup');
+                g.onsuccess = () => {
+                    const v = g.result;
+                    res(v ? { mode: v.mode, name: v.name, type: v.type, bytes: v.bytes.byteLength, savedAt: v.savedAt } : null);
+                };
+            };
+            r.onerror = () => res(null);
+        })""")
+        check("IndexedDB musicpick_db/tracks에 warmup 노래 저장",
+              bool(rec) and rec.get("mode") == "warmup" and rec.get("bytes", 0) > 100000, rec)
+        check("저장한 파일 이름이 그대로", bool(rec) and rec.get("name") == os.path.basename(music), rec)
+
+        page.reload()
+        page.wait_for_selector("#hubCards")
+        page.click("#hubCards .hub-card[data-mode='warmup']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        try:
+            page.wait_for_function("() => document.getElementById('trackName').textContent.length > 0", timeout=20000)
+        except Exception:
+            pass
+        check("새로 고침 뒤 노래 자동 복원", page.is_visible("#trackBox") and page.inner_text("#trackName") != "",
+              page.inner_text("#trackName"))
+        check("복원된 노래 길이·형식 표시", "1분" in page.inner_text("#trackDur"), page.inner_text("#trackDur"))
+        check("복원된 노래 파형 그림", page.evaluate("() => { const c = document.getElementById('wave'); return c.width > 100 && c.height > 20; }"))
+        check("복원해도 저장해 둔 BPM 128 유지", page.input_value("#bpmInput") == "128", page.input_value("#bpmInput"))
+        check("복원할 땐 박자 다시 찾지 않음", "찾는 중" not in page.inner_text("#bpmHint"), page.inner_text("#bpmHint"))
+        check("복원 후 재생 버튼 살아있음", page.evaluate("() => !document.getElementById('playBtn').disabled"))
+        rec_rope = page.evaluate("""() => new Promise(res => {
+            const r = indexedDB.open('musicpick_db', 1);
+            r.onsuccess = () => {
+                const db = r.result;
+                const g = db.transaction('tracks', 'readonly').objectStore('tracks').get('rope');
+                g.onsuccess = () => res(g.result ? g.result.name : null);
+            };
+            r.onerror = () => res('err');
+        })""")
+        check("올리지 않은 모드(줄넘기)는 빈칸", rec_rope is None, rec_rope)
+
+        # 바꾸기 → 새 파일로 교체되고 저장도 갱신
+        music2 = make_music(os.path.join(TMP, "test-120bpm-short.wav"), 24.0, 120.0)
+        page.set_input_files("#fileInput", music2)
+        page.wait_for_timeout(1500)
+        check("다른 파일로 바꾸면 이름 교체", page.inner_text("#trackName") == os.path.basename(music2), page.inner_text("#trackName"))
+        rec2 = page.evaluate("""() => new Promise(res => {
+            const r = indexedDB.open('musicpick_db', 1);
+            r.onsuccess = () => {
+                const db = r.result;
+                const g = db.transaction('tracks', 'readonly').objectStore('tracks').get('warmup');
+                g.onsuccess = () => res(g.result ? { name: g.result.name, bytes: g.result.bytes.byteLength } : null);
+            };
+            r.onerror = () => res(null);
+        })""")
+        check("바꾸면 IndexedDB도 덮어쓰기", bool(rec2) and rec2.get("name") == os.path.basename(music2), rec2)
+        page.click("#backBtn")
+        page.wait_for_selector("#viewHome:not([hidden])")
+        page.click("#hubCards .hub-card[data-mode='warmup']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        page.wait_for_timeout(400)
+        check("바꾼 노래도 유지", page.inner_text("#trackName") == os.path.basename(music2), page.inner_text("#trackName"))
+        page.click("#backBtn")
+        page.wait_for_timeout(200)
+        check("노래 기억 테스트 중 JS 오류 없음", not errors, errors[:3])
 
         # ---------------------------------------------------------- 7. 데스크톱
         section("7. 데스크톱 (1280×800)")

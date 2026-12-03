@@ -133,13 +133,24 @@
       var id = ids[i++];
       loadCue(id).then(function () {
         var used = state.items.some(function (it) { return it.cueId === id; });
-        if (used) recompute();
+        if (used) scheduleRecompute();
         setTimeout(next, 30);
       }).catch(function () { setTimeout(next, 30); });
     })();
   }
 
   /* ---------------------------------------------------------- timeline */
+  /* 구령 음성이 하나씩 도착할 때마다 화면을 통째로 다시 그리면 느리고, 길게 누르던 카드도 사라집니다.
+     잠깐 모아서 한 번만 다시 그립니다. */
+  var recomputeTimer = 0;
+  function scheduleRecompute() {
+    if (recomputeTimer) return;
+    recomputeTimer = setTimeout(function () {
+      recomputeTimer = 0;
+      recompute();
+    }, 90);
+  }
+
   function recompute() {
     if (!state.mode) return;
     state.timeline = C.computeTimeline({
@@ -165,6 +176,8 @@
 
   /* ---------------------------------------------------------- render: 타임라인 */
   function renderTimeline() {
+    /* 끌고 있는 중에는 다시 그리지 않습니다(카드가 사라지면 끌기가 끊깁니다) */
+    if (dnd && dnd.active) return;
     var ul = el.timeline;
     var tl = state.timeline;
     var frag = document.createDocumentFragment();
@@ -172,6 +185,7 @@
 
     el.timelineEmpty.hidden = items.length > 0;
     el.timelineCount.textContent = items.length + '개';
+    if (el.timelineTip) el.timelineTip.hidden = items.length < 2;
     if (!items.length) {
       el.tlHint.textContent = '';
     } else if (tl && tl.overrun) {
@@ -191,6 +205,11 @@
 
       var top = document.createElement('div');
       top.className = 'item-top';
+      var grip = document.createElement('span');
+      grip.className = 'grip';
+      grip.textContent = '⠿';
+      grip.title = '길게 눌러 끌면 순서를 바꿔요';
+      grip.setAttribute('aria-hidden', 'true');
       var idx = document.createElement('span');
       idx.className = 'idx';
       idx.textContent = String(i + 1);
@@ -199,7 +218,7 @@
       var time = document.createElement('span');
       time.className = 'time';
       time.textContent = C.fmtTime(it.start);
-      top.appendChild(idx); top.appendChild(name); top.appendChild(time);
+      top.appendChild(grip); top.appendChild(idx); top.appendChild(name); top.appendChild(time);
 
       var bot = document.createElement('div');
       bot.className = 'item-bot';
@@ -241,6 +260,186 @@
 
     ul.innerHTML = '';
     ul.appendChild(frag);
+  }
+
+  /* ---------------------------------------------------------- 타임라인 끌어 순서 바꾸기
+   * 모바일 터치와 마우스 모두: 카드를 220ms 길게 누르면 들리고, 끌면 순서가 바로 바뀝니다.
+   * 길게 누르기 전에 손가락이 움직이면(8px) 끌기를 취소해 평소 스크롤을 그대로 둡니다.
+   * 손잡이(⠿)를 잡으면 기다리지 않고 바로 끌 수 있습니다. */
+  var DND_PRESS_MS = 220;
+  var DND_TOL = 8;
+  var dnd = null;
+  var dndSuppressUntil = 0;
+
+  function dndItemEls() {
+    return Array.prototype.slice.call(el.timeline.querySelectorAll('.item'));
+  }
+
+  function dndIsControl(t) {
+    return !!(t && t.closest && t.closest('button, input, select, textarea, a'));
+  }
+
+  function dndCancelPress() {
+    if (dnd && dnd.timer) clearTimeout(dnd.timer);
+    dnd = null;
+  }
+
+  function dndLift() {
+    if (!dnd || dnd.active) return;
+    var li = dnd.el;
+    /* 그사이 구령 음성을 미리 받아 화면이 다시 그려졌으면 같은 순서의 카드를 찾아 잡습니다 */
+    if (!li || !li.isConnected) {
+      li = el.timeline.querySelector('.item[data-i="' + dnd.index + '"]');
+      dnd.el = li;
+    }
+    if (!li || !li.parentNode) { dndCancelPress(); return; }
+    if (dnd.timer) { clearTimeout(dnd.timer); dnd.timer = 0; }
+    dnd.active = true;
+    dnd.rect = li.getBoundingClientRect();
+    dndSuppressUntil = now() + 0.5;
+
+    var ghost = li.cloneNode(true);
+    ghost.classList.remove('dragging');
+    ghost.classList.add('drag-ghost');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = dnd.rect.width + 'px';
+    ghost.style.height = dnd.rect.height + 'px';
+    ghost.style.left = dnd.rect.left + 'px';
+    ghost.style.top = dnd.rect.top + 'px';
+    document.body.appendChild(ghost);
+    dnd.ghost = ghost;
+
+    li.classList.add('dragging');
+    document.body.classList.add('dnd-on');
+    dndMove(dnd.point.x, dnd.point.y);
+    if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+    toast('끌어서 놓으면 순서가 바뀌어요');
+  }
+
+  function dndMove(x, y) {
+    if (!dnd || !dnd.active) return;
+    var dy = y - dnd.point.y;
+    dnd.ghost.style.transform = 'translate3d(0,' + dy + 'px,0) scale(1.02)';
+
+    /* 화면 끝에 닿으면 자동으로 스크롤 */
+    if (y < 80) window.scrollBy(0, -10);
+    else if (y > window.innerHeight - 80) window.scrollBy(0, 10);
+
+    /* 지금 손가락이 지나간 자리에 원래 카드(자리표시)를 옮겨 끼웁니다 */
+    var els = dndItemEls();
+    var target = null;
+    for (var i = 0; i < els.length; i++) {
+      if (els[i] === dnd.el) continue;
+      var r = els[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) { target = els[i]; break; }
+    }
+    if (target) {
+      if (dnd.el.nextElementSibling !== target) el.timeline.insertBefore(dnd.el, target);
+    } else if (el.timeline.lastElementChild !== dnd.el) {
+      el.timeline.appendChild(dnd.el);
+    }
+  }
+
+  function dndFinish(commit) {
+    if (!dnd) return;
+    var active = dnd.active;
+    if (dnd.timer) clearTimeout(dnd.timer);
+    if (!active) { dnd = null; return; }
+
+    var order = dndItemEls().map(function (li) { return parseInt(li.dataset.i, 10); });
+    if (dnd.ghost && dnd.ghost.parentNode) dnd.ghost.parentNode.removeChild(dnd.ghost);
+    dnd.el.classList.remove('dragging');
+    document.body.classList.remove('dnd-on');
+    var moved = order.some(function (v, i) { return v !== i; });
+    dnd = null;
+    dndSuppressUntil = now() + 0.5;
+    if (commit && moved) {
+      var next = order.map(function (i) { return state.items[i]; }).filter(function (x) { return !!x; });
+      if (next.length === state.items.length) {
+        state.items = next;
+        recompute(); saveSettings();
+        toast('순서를 바꿨어요');
+        return;
+      }
+    }
+    if (!commit && moved) {
+      /* 취소(브라우저가 제스처를 가져감) → 원래 순서로 되돌림 */
+      var back = dndItemEls().sort(function (a, b) {
+        return parseInt(a.dataset.i, 10) - parseInt(b.dataset.i, 10);
+      });
+      back.forEach(function (li) { el.timeline.appendChild(li); });
+    }
+    recompute();
+  }
+
+  function bindTimelineDrag() {
+    var tl = el.timeline;
+
+    function pressPoint(t) { return { x: t.clientX, y: t.clientY }; }
+
+    /* --- 터치: 220ms 길게 누르면 들림, 그 전에 움직이면 스크롤 --- */
+    tl.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) return;
+      var li = e.target.closest('.item');
+      if (!li || !tl.contains(li)) return;
+      var onGrip = !!e.target.closest('.grip');
+      if (!onGrip && dndIsControl(e.target)) return;
+      var t = e.touches[0];
+      dndCancelPress();
+      dnd = { el: li, index: parseInt(li.dataset.i, 10), point: pressPoint(t), timer: 0, active: false, touchId: t.identifier };
+      if (onGrip) {
+        e.preventDefault();
+        dndLift();
+        return;
+      }
+      dnd.timer = setTimeout(function () { dndLift(); }, DND_PRESS_MS);
+    }, { passive: false });
+
+    tl.addEventListener('touchmove', function (e) {
+      if (!dnd) return;
+      var t = null;
+      for (var i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === dnd.touchId) { t = e.touches[i]; break; }
+      }
+      if (!t) return;
+      if (!dnd.active) {
+        var dx = t.clientX - dnd.point.x, dy = t.clientY - dnd.point.y;
+        if (dx * dx + dy * dy > DND_TOL * DND_TOL) dndCancelPress();   // 스크롤 시작 → 끌기 아님
+        return;
+      }
+      e.preventDefault();                                             // 끄는 동안 화면 스크롤 막기
+      dndMove(t.clientX, t.clientY);
+    }, { passive: false });
+
+    tl.addEventListener('touchend', function () { if (dnd) dndFinish(true); });
+    tl.addEventListener('touchcancel', function () { if (dnd) dndFinish(false); });
+
+    /* --- 마우스: 카드를 220ms 누르면 들림, 손잡이는 바로 --- */
+    tl.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+      var li = e.target.closest('.item');
+      if (!li || !tl.contains(li)) return;
+      var onGrip = !!e.target.closest('.grip');
+      if (!onGrip && dndIsControl(e.target)) return;
+      dndCancelPress();
+      dnd = { el: li, index: parseInt(li.dataset.i, 10), point: pressPoint(e), timer: 0, active: false, touchId: null };
+      if (onGrip) { e.preventDefault(); dndLift(); return; }
+      dnd.timer = setTimeout(function () { dndLift(); }, DND_PRESS_MS);
+    });
+
+    document.addEventListener('mousemove', function (e) {
+      if (!dnd) return;
+      if (!dnd.active) {
+        var dx = e.clientX - dnd.point.x, dy = e.clientY - dnd.point.y;
+        if (dx * dx + dy * dy > DND_TOL * DND_TOL) dndCancelPress();
+        return;
+      }
+      e.preventDefault();
+      dndMove(e.clientX, e.clientY);
+    });
+
+    document.addEventListener('mouseup', function () { if (dnd) dndFinish(true); });
+    document.addEventListener('contextmenu', function (e) { if (dnd && dnd.active) e.preventDefault(); });
   }
 
   function fmtBpm(v) {
@@ -370,7 +569,8 @@
     });
     var active = mode.groups.filter(function (g) { return g.id === state.group; })[0] || mode.groups[0];
     el.paletteTitle.textContent = active ? active.name + ' 구령' : '구령';
-    el.addAllBtn.hidden = !active || state.group === 'start';
+    el.addAllBtn.hidden = !active || state.group === 'start' ||
+      C.cuesInGroup(state.mode, state.group).length < 2;
     renderPalette();
   }
 
@@ -395,6 +595,65 @@
   }
 
   /* ---------------------------------------------------------- 노래 */
+  /* ---------------------------------------------------------- 노래 기억 (IndexedDB)
+   * 올린 노래를 모드별로 기기에 저장해 두고, 화면을 나가거나 앱을 꺼도 다시 살려 씁니다.
+   * 실패(용량 초과·사생활 보호 모드)해도 앱은 그대로 계속 동작합니다. */
+  var TRACK_DB = 'musicpick_db';
+  var TRACK_STORE = 'tracks';
+  var idbPromise = null;
+
+  function idb() {
+    if (!window.indexedDB) return Promise.reject(new Error('indexedDB 없음'));
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(function (resolve, reject) {
+      var req;
+      try { req = window.indexedDB.open(TRACK_DB, 1); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(TRACK_STORE)) db.createObjectStore(TRACK_STORE, { keyPath: 'mode' });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { idbPromise = null; reject(req.error); };
+    });
+    return idbPromise;
+  }
+
+  function trackSave(mode, name, type, bytes) {
+    if (!mode || !bytes) return Promise.resolve(false);
+    return idb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(TRACK_STORE, 'readwrite');
+        try {
+          tx.objectStore(TRACK_STORE).put({
+            mode: mode,
+            name: name || '노래',
+            type: type || '',
+            bytes: bytes,
+            savedAt: Date.now()
+          });
+        } catch (e) { reject(e); return; }
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error); };
+        tx.onabort = function () { reject(tx.error); };
+      });
+    }).catch(function (e) {
+      console.warn('노래 저장을 건너뛰었어요', e);
+      return false;
+    });
+  }
+
+  function trackLoad(mode) {
+    if (!mode) return Promise.resolve(null);
+    return idb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(TRACK_STORE, 'readonly');
+        var req = tx.objectStore(TRACK_STORE).get(mode);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { resolve(null); };
+      });
+    }).catch(function () { return null; });
+  }
+
   function readFile(file) {
     if (!file) return;
     if (!/^audio\//.test(file.type) && !/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name)) {
@@ -405,8 +664,12 @@
     el.drop.querySelector('.drop-ico').textContent = '⏳';
     var reader = new FileReader();
     reader.onload = function () {
-      ac().decodeAudioData(reader.result.slice(0))
-        .then(function (buffer) { onTrack(file.name, buffer); })
+      var bytes = reader.result;
+      ac().decodeAudioData(bytes.slice(0))
+        .then(function (buffer) {
+          onTrack(file.name, buffer);
+          trackSave(state.mode, file.name, file.type, bytes);   // 이 모드의 노래로 기억
+        })
         .catch(function () {
           resetDrop();
           toast('이 파일은 열 수 없어요. MP3나 WAV로 다시 시도해 주세요.', true);
@@ -422,33 +685,61 @@
   }
 
   function onTrack(name, buffer) {
-    state.track = {
+    applyTrackInfo({
       name: name,
       buffer: buffer,
       dur: buffer.duration,
       sr: buffer.sampleRate,
       ch: buffer.numberOfChannels
-    };
-    trackStore[state.mode] = state.track;
+    });
+    el.autoBpmBtn.hidden = false;
+    autoDetectBpm(true);
+    toast('노래를 불러왔어요 · ' + C.fmtLong(buffer.duration));
+  }
+
+  /* 화면에 노래를 올린 상태로 만듭니다 (새로 올린 곡 · 기억해 둔 곡 모두) */
+  function applyTrackInfo(tr) {
+    state.track = tr;
+    trackStore[state.mode] = tr;
     state.wavePeaks = null;
     resetDrop();
     el.drop.hidden = true;
     el.dropHint.hidden = true;
     el.trackBox.hidden = false;
-    el.trackName.textContent = name;
-    el.trackDur.textContent = C.fmtLong(buffer.duration) + ' · ' + (buffer.sampleRate / 1000).toFixed(1) + 'kHz' +
-      (buffer.numberOfChannels > 1 ? ' · 스테레오' : ' · 모노');
-    el.songBar.style.width = '0%';
-    el.songTime.textContent = '0:00 / ' + C.fmtClock(buffer.duration);
-    if (state.start > Math.max(0, buffer.duration - 1)) state.start = Math.max(0, Math.min(6, buffer.duration - 1));
+    el.autoBpmBtn.hidden = false;
+    el.trackName.textContent = tr.name;
+    el.trackDur.textContent = C.fmtLong(tr.dur) + ' · ' + (tr.sr / 1000).toFixed(1) + 'kHz' +
+      (tr.ch > 1 ? ' · 스테레오' : ' · 모노');
+    state.start = Math.min(state.start, Math.max(0, tr.dur - 0.2));
     el.startInput.value = C.fmtClock(state.start);
+    el.bpmInput.value = fmtBpm(state.bpm);          // 저장해 둔 박자를 그대로 (자동 감지로 덮지 않음)
+    el.bpmHint.className = 'hint';
+    el.bpmHint.textContent = '노래가 준비되어 있어요. 박자가 다르면 직접 고쳐 주세요.';
     if (!state.nameEdited) el.fileName.value = C.defaultFilename(state.mode);
     updateFileNote();
+    el.songBar.style.width = '0%';
+    el.songTime.textContent = '0:00 / ' + C.fmtClock(tr.dur);
     drawWave();
     recompute();
-    el.autoBpmBtn.hidden = false;
-    autoDetectBpm(true);
-    toast('노래를 불러왔어요 · ' + C.fmtLong(buffer.duration));
+  }
+
+  /* 기기에 저장해 둔 노래를 다시 불러옵니다 (앱을 꺼도 그대로) */
+  function restoreTrack(mode) {
+    if (!window.indexedDB) return;
+    trackLoad(mode).then(function (rec) {
+      if (!rec || !rec.bytes || state.mode !== mode) return;
+      return ac().decodeAudioData(rec.bytes.slice(0)).then(function (buffer) {
+        if (state.mode !== mode) return;                 // 그사이 다른 모드로 갔으면 그만
+        applyTrackInfo({
+          name: rec.name || '노래',
+          buffer: buffer,
+          dur: buffer.duration,
+          sr: buffer.sampleRate,
+          ch: buffer.numberOfChannels
+        });
+        toast('지난번에 올린 노래를 그대로 불러왔어요');
+      });
+    }).catch(function (e) { console.warn('노래를 다시 불러오지 못했어요', e); });
   }
 
   function monoExcerpt(buffer, seconds) {
@@ -893,7 +1184,7 @@
     stopMix();
     stopSong();
     state.mode = mode;
-    state.group = m.groups[1] ? m.groups[1].id : m.groups[0].id;
+    state.group = m.defaultGroup || (m.groups[1] ? m.groups[1].id : m.groups[0].id);
     state.playOffset = 0;
     state.nameEdited = false;
     state.track = null;
@@ -943,23 +1234,12 @@
     el.trackName.textContent = '';
     el.trackDur.textContent = '';
 
-    /* 이 모드에서 이미 올린 노래가 있으면 그대로 되살립니다 */
+    /* 이 모드에서 이미 올린 노래가 있으면 그대로 되살립니다 (메모리 → 기기 저장소) */
     if (trackStore[mode]) {
-      var tr = trackStore[mode];
-      state.track = tr;
-      state.wavePeaks = null;
-      el.drop.hidden = true;
-      el.trackBox.hidden = false;
-      el.autoBpmBtn.hidden = false;
-      el.trackName.textContent = tr.name;
-      el.trackDur.textContent = C.fmtLong(tr.dur) + ' · ' + (tr.sr / 1000).toFixed(1) + 'kHz' +
-        (tr.ch > 1 ? ' · 스테레오' : ' · 모노');
-      state.start = Math.min(state.start, Math.max(0, tr.dur - 0.2));
-      el.startInput.value = C.fmtClock(state.start);
-      el.bpmHint.className = 'hint';
-      el.bpmHint.textContent = '노래가 준비되어 있어요. 박자가 다르면 직접 고쳐 주세요.';
+      applyTrackInfo(trackStore[mode]);
     } else {
       state.track = null;
+      restoreTrack(mode);
     }
     el.seek.value = '0';
     el.prevTime.textContent = '0:00';
@@ -1069,6 +1349,7 @@
 
     /* 타임라인 */
     el.timeline.addEventListener('click', function (e) {
+      if (now() < dndSuppressUntil) { e.preventDefault(); e.stopPropagation(); return; }
       var btn = e.target.closest('[data-act]');
       if (!btn) return;
       var li = btn.closest('.item');
@@ -1101,6 +1382,9 @@
         toast(C.fmtTime(state.timeline.items[i].start) + '부터 미리 듣기');
       }
     });
+
+    /* 타임라인 — 길게 눌러 끌어 순서 바꾸기 */
+    bindTimelineDrag();
 
     /* 여운 · 페이드 · 덕킹 */
     el.tailMinus.addEventListener('click', function () { state.tail = Math.max(0, state.tail - 1); recompute(); saveSettings(); });
@@ -1164,7 +1448,7 @@
   function addCue(cueId, silent) {
     var cue = C.cueById(state.mode, cueId);
     if (!cue) return;
-    state.items.push({ cueId: cueId, beats: cue ? (cue.kind ? 8 : 16) : 16 });
+    state.items.push({ cueId: cueId, beats: cue.beats ? cue.beats : (cue.kind ? 8 : 16) });
     if (!state.durations[cueId]) loadCue(cueId).then(recompute).catch(function () {});
     recompute();
     saveSettings();
@@ -1201,7 +1485,7 @@
       bpmInput: $('bpmInput'), bpmMinus: $('bpmMinus'), bpmPlus: $('bpmPlus'), tapBtn: $('tapBtn'), bpmHint: $('bpmHint'), bpmTag: $('bpmTag'),
       startInput: $('startInput'), usePos: $('usePos'), songPlay: $('songPlay'), songBar: $('songBar'), songTime: $('songTime'),
       groupTabs: $('groupTabs'), cuePalette: $('cuePalette'), paletteTitle: $('paletteTitle'), addAllBtn: $('addAllBtn'),
-      timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), clearList: $('clearList'),
+      timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), timelineTip: $('tlTip'), clearList: $('clearList'),
       sumTotal: $('sumTotal'), sumCues: $('sumCues'), sumFade: $('sumFade'),
       tailMinus: $('tailMinus'), tailPlus: $('tailPlus'), tailVal: $('tailVal'),
       fadeMinus: $('fadeMinus'), fadePlus: $('fadePlus'), fadeVal: $('fadeVal'),
