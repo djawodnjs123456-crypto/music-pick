@@ -139,6 +139,9 @@
 
   var BEATS_OPTIONS = [4, 8, 16, 32];
 
+  /* 카드별 '📣 구령' — 동작 이름을 말한 뒤 이만큼 쉬고 '원! 투! 쓰리! 포!' */
+  var COUNT_GAP = 0.12;
+
   function getMode(mode) {
     return MODES[mode] || null;
   }
@@ -148,6 +151,14 @@
     if (!m) return null;
     for (var i = 0; i < m.cues.length; i++) if (m.cues[i].id === id) return m.cues[i];
     return null;
+  }
+
+  /* 이 모드에서 카드별 구령으로 쓰는 음성 (w_count / r_count) */
+  function countCueId(mode) {
+    var m = MODES[mode];
+    if (!m) return '';
+    for (var i = 0; i < m.cues.length; i++) if (m.cues[i].pin === true) return m.cues[i].id;
+    return '';
   }
 
   /* 탭 위에 늘 붙어 있는 '바로 쓰는 구령' */
@@ -208,8 +219,9 @@
   /**
    * 타임라인 계산
    * @param {Object} o
-   *   bpm, start(초), items[{cueId,beats}], cueDur{cueId:초}, tail(여운 초), fade(페이드 초), audioDur(노래 길이)
-   * @returns {Object} {items, programEnd, anchor, fadeStart, fadeEnd, total, cueWindows, overrun}
+   *   bpm, start(초), items[{cueId,beats,countIn}], cueDur{cueId:초}, tail(여운 초), fade(페이드 초), audioDur(노래 길이)
+   *   countCueId — 카드별 구령 음성 id (w_count / r_count). 없으면 countIn은 무시됩니다.
+   * @returns {Object} {items, programEnd, anchor, fadeStart, fadeEnd, total, cueWindows, overrun, countCueId, countDur}
    */
   function computeTimeline(o) {
     o = o || {};
@@ -221,6 +233,8 @@
     var fade = Math.max(0, o.fade == null ? 3 : Number(o.fade) || 0);
     var audioDur = Number(o.audioDur) > 0 ? Number(o.audioDur) : 0;
     var items = Array.isArray(o.items) ? o.items : [];
+    var countId = o.countCueId ? String(o.countCueId) : '';
+    var countDur = countId && Number(cueDur[countId]) > 0 ? Number(cueDur[countId]) : 0;
 
     var t = startAt;
     var out = [];
@@ -229,7 +243,7 @@
       var beats = normalizeBeats(it.beats);
       var slot = beats * beatSec;
       var dur = Number(cueDur[it.cueId]) > 0 ? Number(cueDur[it.cueId]) : 0;
-      out.push({
+      var rec = {
         cueId: it.cueId,
         beats: beats,
         start: t,
@@ -237,7 +251,18 @@
         end: t + slot,
         voiceEnd: t + dur,
         voiceDur: dur
-      });
+      };
+      /* 카드별 📣 구령 — 동작 이름이 끝난 뒤 0.12초 쉬고 이어서 '원! 투! 쓰리! 포!'
+         (박자는 그대로 두고, 두 목소리가 이 카드 안에서 나갑니다) */
+      if (it.countIn && countDur > 0 && it.cueId !== countId) {
+        rec.countIn = true;
+        rec.countAt = t + dur + COUNT_GAP;
+        rec.countDur = countDur;
+        rec.countEnd = rec.countAt + countDur;
+        rec.voiceEnd = Math.max(t + dur, rec.countEnd);
+        if (rec.voiceEnd > t + slot + 1e-6) rec.tight = true;   // 박자보다 길어 다음 동작과 겹침
+      }
+      out.push(rec);
       t += slot;
     }
 
@@ -245,7 +270,8 @@
       return {
         bpm: bpm, beatSec: beatSec, start: startAt, items: [],
         programEnd: startAt, anchor: startAt, fadeStart: startAt, fadeEnd: startAt,
-        total: 0, natural: 0, cueWindows: [], overrun: false, audioDur: audioDur
+        total: 0, natural: 0, cueWindows: [], overrun: false, audioDur: audioDur,
+        countCueId: countId, countDur: countDur
       };
     }
 
@@ -262,8 +288,10 @@
     for (var j = 0; j < out.length; j++) {
       var oi = out[j];
       var vd = oi.voiceDur > 0 ? oi.voiceDur : Math.min(oi.slot, 1.6);
+      /* 구령까지 붙은 카드는 두 목소리를 하나로 이어 덕킹합니다 */
+      var span = Math.max(vd, oi.voiceEnd - oi.start);
       var s = oi.start;
-      var e = oi.start + vd + 0.06;
+      var e = oi.start + span + 0.06;
       if (e <= 0) continue;
       if (fadeEnd > 0 && s >= fadeEnd) continue;
       windows.push({ start: Math.max(0, s), end: Math.max(Math.max(0, s) + 0.12, Math.min(e, fadeEnd)) });
@@ -282,7 +310,9 @@
       natural: natural,
       cueWindows: windows,
       overrun: audioDur > 0 ? natural > audioDur + 0.05 : false,
-      audioDur: audioDur
+      audioDur: audioDur,
+      countCueId: countId,
+      countDur: countDur
     };
   }
 
@@ -673,8 +703,10 @@
     cueById: cueById,
     cuesInGroup: cuesInGroup,
     pinnedCues: pinnedCues,
+    countCueId: countCueId,
     defaultTimeline: defaultTimeline,
     BEATS_OPTIONS: BEATS_OPTIONS,
+    COUNT_GAP: COUNT_GAP,
     clamp: clamp,
     normalizeBeats: normalizeBeats,
     beatsToSeconds: beatsToSeconds,

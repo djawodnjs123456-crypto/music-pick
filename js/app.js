@@ -118,6 +118,8 @@
   /* 화면에 필요한 구령부터 조용히 미리 받아 둡니다. */
   function warmCues() {
     var ids = state.items.map(function (i) { return i.cueId; });
+    var countId = C.countCueId(state.mode);
+    if (countId) ids.push(countId);      // 카드별 📣 구령은 늘 미리 받아 둡니다
     var mode = C.getMode(state.mode);
     if (mode) {
       mode.cues.forEach(function (c) { if (c.kind) ids.push(c.id); });
@@ -132,7 +134,8 @@
       if (i >= ids.length) return;
       var id = ids[i++];
       loadCue(id).then(function () {
-        var used = state.items.some(function (it) { return it.cueId === id; });
+        var used = state.items.some(function (it) { return it.cueId === id; }) ||
+          (id === countId && usesCountIn());
         if (used) scheduleRecompute();
         setTimeout(next, 30);
       }).catch(function () { setTimeout(next, 30); });
@@ -158,6 +161,7 @@
       start: state.start,
       items: state.items,
       cueDur: state.durations,
+      countCueId: C.countCueId(state.mode),
       tail: state.tail,
       fade: state.fade,
       audioDur: state.track ? state.track.dur : 0
@@ -165,6 +169,15 @@
     renderTimeline();
     renderSummary();
     drawWave();
+  }
+
+  /* 카드별 📣 구령을 붙일 수 있는 카드인가 (시작·마무리·구령 자체는 제외) */
+  function isCountable(cue) {
+    return !!cue && !cue.kind && cue.id !== C.countCueId(state.mode);
+  }
+
+  function usesCountIn() {
+    return state.items.some(function (it) { return !!(it && it.countIn); });
   }
 
   function displayLabel(cue) {
@@ -191,6 +204,9 @@
     } else if (tl && tl.overrun) {
       el.tlHint.textContent = '⚠️ 노래보다 길어 뒤가 잘려요';
       el.tlHint.className = 'hint warn';
+    } else if (tl && tl.items.some(function (x) { return x.tight; })) {
+      el.tlHint.textContent = '⚠️ 구령이 박자를 넘어 다음 동작과 겹쳐요';
+      el.tlHint.className = 'hint warn';
     } else {
       el.tlHint.textContent = 'BPM ' + fmtBpm(state.bpm) + ' · 시작 ' + C.fmtClock(state.start);
       el.tlHint.className = 'hint';
@@ -215,10 +231,26 @@
       idx.textContent = String(i + 1);
       var name = document.createElement('strong');
       name.textContent = displayLabel(cue);
+      top.appendChild(grip); top.appendChild(idx); top.appendChild(name);
+
+      /* 📣 구령 — 이름과 시각 사이 빈칸에 놓는 카드별 토글 */
+      if (isCountable(cue)) {
+        var on = !!(state.items[i] && state.items[i].countIn);
+        var cbtn = document.createElement('button');
+        cbtn.type = 'button';
+        cbtn.className = 'count-pill' + (on ? ' on' : '');
+        cbtn.dataset.act = 'countin';
+        cbtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        cbtn.setAttribute('aria-label', (on ? '구령 끄기' : '구령 켜기') + ' — ' + displayLabel(cue) + ' 뒤에 원 투 쓰리 포');
+        cbtn.title = on ? '이 동작 뒤 구령을 끕니다' : '이 동작 뒤에 "원! 투! 쓰리! 포!"';
+        cbtn.textContent = on ? '📣 구령 ✓' : '📣 구령';
+        top.appendChild(cbtn);
+      }
+
       var time = document.createElement('span');
       time.className = 'time';
       time.textContent = C.fmtTime(it.start);
-      top.appendChild(grip); top.appendChild(idx); top.appendChild(name); top.appendChild(time);
+      top.appendChild(time);
 
       var bot = document.createElement('div');
       bot.className = 'item-bot';
@@ -963,19 +995,24 @@
     nodes.master = master;
 
     tl.items.forEach(function (it) {
-      if (it.start < from - 0.03) return;
-      var buf = cueCache[it.cueId];
-      if (!buf) return;
-      var s = ctx.createBufferSource();
-      s.buffer = buf;
-      var g = ctx.createGain();
-      g.gain.value = 1;
-      s.connect(g); g.connect(master);
-      var when = base + (it.start - from);
-      if (when < ctx.currentTime) return;
-      var offset = 0;
-      s.start(when, offset, buf.duration);
-      nodes.sources.push(s);
+      /* 카드의 동작 이름 + (켜져 있으면) 이어지는 📣 구령 */
+      var voices = [];
+      if (it.start >= from - 0.03) voices.push({ at: it.start, buf: cueCache[it.cueId] });
+      if (it.countIn && it.countAt != null && it.countAt >= from - 0.03) {
+        voices.push({ at: it.countAt, buf: cueCache[tl.countCueId] });
+      }
+      voices.forEach(function (v) {
+        if (!v.buf) return;
+        var s = ctx.createBufferSource();
+        s.buffer = v.buf;
+        var g = ctx.createGain();
+        g.gain.value = 1;
+        s.connect(g); g.connect(master);
+        var when = base + (v.at - from);
+        if (when < ctx.currentTime) return;
+        s.start(when, 0, v.buf.duration);
+        nodes.sources.push(s);
+      });
     });
     return nodes;
   }
@@ -984,6 +1021,14 @@
     if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
     if (!state.items.length) { toast('구령을 하나 이상 담아 주세요'); return; }
     if (!state.timeline || !(state.timeline.total > 0.2)) { toast('순서를 확인해 주세요'); return; }
+    /* 카드별 구령 음성이 아직 없으면 먼저 받아 옵니다 */
+    var cid = C.countCueId(state.mode);
+    if (cid && usesCountIn() && !cueCache[cid]) {
+      toast('구령 음성을 준비하는 중…');
+      loadCue(cid).then(function () { playMix(from); })
+        .catch(function () { toast('구령 음성을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', true); });
+      return;
+    }
     stopMix();
     stopSong();
     var ctx = ac();
@@ -1134,10 +1179,13 @@
     /* 아직 받지 못한 구령 음성이 있으면 먼저 준비합니다 */
     var missing = [];
     state.items.forEach(function (it) { if (!cueCache[it.cueId]) missing.push(it.cueId); });
+    var countId = C.countCueId(state.mode);
+    if (countId && usesCountIn() && !cueCache[countId]) missing.push(countId);
     if (missing.length) {
       toast('구령 음성을 준비하는 중…');
       Promise.all(missing.map(function (id) { return loadCue(id).catch(function () {}); })).then(function () {
         var still = state.items.filter(function (it) { return !cueCache[it.cueId]; });
+        if (countId && usesCountIn() && !cueCache[countId]) still.push(countId);
         if (still.length) toast('구령 음성을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', true);
         else save();
       });
@@ -1229,7 +1277,14 @@
       if (saved.duck >= 0 && saved.duck <= 1) state.duck = saved.duck;
       if (Array.isArray(saved.items) === false && saved.items) { /* noop */ }
       if (Array.isArray(saved.items) && saved.items.length) {
-        var valid = saved.items.filter(function (it) { return it && C.cueById(mode, it.cueId); });
+        var valid = saved.items.filter(function (it) { return it && C.cueById(mode, it.cueId); })
+          .map(function (it) {
+            /* 저장된 '카드별 구령'은 동작 카드에만 되살립니다 */
+            var cue = C.cueById(mode, it.cueId);
+            var back = { cueId: it.cueId, beats: it.beats };
+            if (it.countIn && cue && !cue.kind && cue.id !== C.countCueId(mode)) back.countIn = true;
+            return back;
+          });
         if (valid.length) state.items = valid;
       }
     }
@@ -1383,6 +1438,20 @@
       var li = btn.closest('.item');
       var i = parseInt(li.dataset.i, 10);
       var act = btn.dataset.act;
+      if (act === 'countin') {
+        var item = state.items[i];
+        if (!item || !isCountable(C.cueById(state.mode, item.cueId))) return;
+        item.countIn = !item.countIn;
+        if (item.countIn) {
+          var cid = C.countCueId(state.mode);
+          if (cid && !cueCache[cid]) loadCue(cid).then(recompute).catch(function () {});
+          toast('이 동작 뒤에 "원! 투! 쓰리! 포!"');
+        } else {
+          toast('구령을 껐어요');
+        }
+        recompute(); saveSettings();
+        return;
+      }
       if (act === 'beats') {
         state.items[i].beats = parseInt(btn.dataset.beats, 10);
         recompute(); saveSettings();

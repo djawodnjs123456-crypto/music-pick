@@ -243,8 +243,8 @@ def main():
             const reg = await navigator.serviceWorker.ready;
             for (let i = 0; i < 60; i++) {
                 const keys = await caches.keys();
-                if (keys.includes('musicpick-v4')) {
-                    const c = await caches.open('musicpick-v4');
+                if (keys.includes('musicpick-v5')) {
+                    const c = await caches.open('musicpick-v5');
                     const n = (await c.keys()).length;
                     return { sw: !!reg.active, keys, cached: n };
                 }
@@ -252,8 +252,8 @@ def main():
             }
             return { sw: !!reg.active, keys: await caches.keys(), cached: 0 };
         }""")
-        check("서비스 워커 등록·캐시 준비 (musicpick-v4, %s개)" % sw.get("cached"),
-              sw.get("sw") and "musicpick-v4" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
+        check("서비스 워커 등록·캐시 준비 (musicpick-v5, %s개)" % sw.get("cached"),
+              sw.get("sw") and "musicpick-v5" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
 
         # ---------------------------------------------------------- 3. 모바일 홈
         section("3. 모바일 홈 (390×844)")
@@ -341,6 +341,113 @@ def main():
         page.click("#timeline .item:nth-child(5) [data-act='del']")
         page.wait_for_timeout(150)
         check("카운트인 빼기 → 4개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 4)
+
+        # ---------------------------------------------------------- 4c. 카드별 📣 구령 토글
+        section("4c. 카드별 📣 구령 토글 (타임라인 카드)")
+        pills = page.eval_on_selector_all("#timeline .item .count-pill", "els => els.map(e => e.textContent.trim())")
+        check("동작 카드에만 구령 버튼 2개 (시작·마무리 제외)", len(pills) == 2, pills)
+        check("버튼이 붙은 카드는 동작 구령뿐", page.evaluate("""() => {
+            return [...document.querySelectorAll('#timeline .item')]
+                .filter(e => e.querySelector('.count-pill')).map(e => e.dataset.cue);
+        }""") == ["w01", "w02"])
+        check("꺼진 상태는 회색 '📣 구령'", pills == ["📣 구령", "📣 구령"] and
+              page.eval_on_selector("#timeline .item:nth-child(2) .count-pill", "e => !e.classList.contains('on')"), pills)
+        check("이름과 시각 사이에 놓임", page.evaluate("""() => {
+            const top = document.querySelector('#timeline .item:nth-child(2) .item-top');
+            const kids = [...top.children];
+            return kids[3].classList.contains('count-pill') && top.lastElementChild.classList.contains('time');
+        }"""))
+        check("버튼이 시각 왼쪽에 겹치지 않게", page.evaluate("""() => {
+            const c = document.querySelector('#timeline .item:nth-child(2)');
+            const p = c.querySelector('.count-pill').getBoundingClientRect();
+            const t = c.querySelector('.time').getBoundingClientRect();
+            const r = c.getBoundingClientRect();
+            return p.right <= t.left - 1 && t.right <= r.right - 6;
+        }"""))
+
+        page.click("#timeline .item:nth-child(2) .count-pill")
+        page.wait_for_timeout(350)
+        check("누르면 켜짐 — 노란색 + ✓", page.eval_on_selector(
+            "#timeline .item:nth-child(2) .count-pill",
+            "e => e.classList.contains('on') && e.textContent.indexOf('✓') >= 0"))
+        check("켜진 버튼은 aria-pressed=true",
+              page.get_attribute("#timeline .item:nth-child(2) .count-pill", "aria-pressed") == "true")
+        check("state.items에 countIn=true", page.evaluate("() => window.__musicpick.state.items[1].countIn") is True)
+        check("버튼을 눌러도 끌기가 시작되지 않음",
+              page.eval_on_selector_all("#timeline .item.dragging, .drag-ghost", "e => e.length") == 0)
+        check("localStorage에도 countIn 저장", page.evaluate(
+            "() => { const d = JSON.parse(localStorage.getItem('musicpick:v1')); return d.modes.warmup.items[1].countIn === true; }"))
+
+        page.wait_for_function("() => window.__musicpick.state.durations.w_count > 0", timeout=30000)
+        calc = page.evaluate("""() => {
+            const M = window.__musicpick, tl = M.state.timeline, it = tl.items[1];
+            return {
+                start: it.start, own: M.state.durations.w01, cdur: M.state.durations.w_count,
+                countAt: it.countAt, countEnd: it.countEnd, voiceEnd: it.voiceEnd,
+                windowEnd: tl.cueWindows[1].end, tight: !!it.tight
+            };
+        }""")
+        check("구령은 이름이 끝난 뒤 0.12초 (%.2f초)" % calc["countAt"],
+              abs(calc["countAt"] - (calc["start"] + calc["own"] + 0.12)) <= 0.001, calc)
+        check("구령 길이 = count_1234 음성 (%.2f초)" % calc["cdur"],
+              abs((calc["countEnd"] - calc["countAt"]) - calc["cdur"]) <= 0.001, calc)
+        check("덕킹 창이 구령 끝까지 늘어남",
+              abs(calc["windowEnd"] - (calc["countEnd"] + 0.06)) <= 0.02, calc)
+        check("16박 카드에는 넘침 없음", calc["tight"] is False, calc)
+        check("카드 시각(박자)은 그대로", item_times(page)[2] == "0:18.0", item_times(page))
+
+        # 좁은 폰에서도 버튼·시각이 다 보이고 가로로 넘치지 않음
+        for w in (360, 390):
+            page.set_viewport_size({"width": w, "height": 780 if w == 360 else 844})
+            page.wait_for_timeout(300)
+            check("%dpx 가로 넘침 없음 (구령 버튼 켜짐)" % w, no_h_overflow(page))
+            geo = page.evaluate("""() => {
+                const c = document.querySelector('#timeline .item:nth-child(2)');
+                const p = c.querySelector('.count-pill').getBoundingClientRect();
+                const n = c.querySelector('strong').getBoundingClientRect();
+                const t = c.querySelector('.time').getBoundingClientRect();
+                const btns = c.querySelector('.row-btns').getBoundingClientRect();
+                return { pillW: p.width, pillRight: p.right, timeRight: t.right, nameW: n.width,
+                         btnsRight: btns.right, cardRight: c.getBoundingClientRect().right };
+            }""")
+            check("%dpx에서 구령 버튼이 카드 안에 다 보임" % w,
+                  geo["pillRight"] <= geo["cardRight"] - 4 and geo["timeRight"] <= geo["cardRight"] - 4
+                  and geo["pillW"] >= 40 and geo["nameW"] >= 60, geo)
+            check("%dpx에서 ▶↑↓✕ 버튼도 카드 안에 들어옴" % w,
+                  geo["btnsRight"] <= geo["cardRight"] - 3, geo)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+
+        # 박자를 짧게 줄이면 겹침 경고
+        page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='4']")
+        page.wait_for_timeout(300)
+        check("4박으로 줄이면 '겹쳐요' 경고", "겹쳐요" in page.inner_text("#tlHint"), page.inner_text("#tlHint"))
+        page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='16']")
+        page.wait_for_timeout(300)
+        check("16박으로 되돌리면 경고 사라짐", "겹쳐요" not in page.inner_text("#tlHint"), page.inner_text("#tlHint"))
+
+        # 꺼진 카드도 그대로
+        check("옆 카드는 꺼진 채 그대로", page.eval_on_selector(
+            "#timeline .item:nth-child(3) .count-pill", "e => !e.classList.contains('on')"))
+
+        # 화면 캡처 — 켜진 카드와 꺼진 카드가 같이 보이게 (안내 문구가 사라진 뒤)
+        page.evaluate("() => document.getElementById('step2').scrollIntoView({block:'start'})")
+        page.wait_for_timeout(2900)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-card-cue.png"))
+
+        # 같은 저장소로 새로 열어도 저장된 상태 그대로 (앱을 껐다 켠 것과 같은 조건)
+        ctx2 = browser.new_context(viewport={"width": 390, "height": 844}, storage_state=page.context.storage_state())
+        page2 = ctx2.new_page()
+        page2.goto(BASE + "/index.html")
+        page2.wait_for_selector("#hubCards")
+        page2.click("#hubCards .hub-card[data-mode='warmup']")
+        page2.wait_for_selector("#viewStudio:not([hidden])")
+        page2.wait_for_timeout(500)
+        check("다시 열어도 켜 둔 구령이 그대로", page2.eval_on_selector(
+            "#timeline .item:nth-child(2) .count-pill", "e => e.classList.contains('on')"))
+        check("다시 연 화면에도 동작 카드 버튼 2개",
+              page2.eval_on_selector_all("#timeline .item .count-pill", "e => e.length") == 2)
+        ctx2.close()
 
         # 박자 길이 변경
         page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='4']")
@@ -451,6 +558,7 @@ def main():
         page.wait_for_timeout(150)
 
         # 삭제
+        page.wait_for_timeout(700)
         page.click("#timeline .item:nth-child(3) [data-act='del']")
         page.wait_for_timeout(150)
         check("구령 빼기 → 3개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 3)
@@ -619,6 +727,111 @@ def main():
         expect_gaps = [4.0, 8.0, 8.0]   # 시작 8박=4초, 동작 16박=8초
         check("구령 간격이 박자와 일치 (%s)" % expect_gaps, gaps == expect_gaps, gaps)
 
+        # ---------------------------------------------------------- 5d. 카드별 구령이 실제 소리로
+        section("5d. 카드별 📣 구령 — 실제 믹스에서 함께 재생 · 덕킹")
+        cnt = page.evaluate("""async () => {
+            const M = window.__musicpick;
+            const saved = { bpm: M.state.bpm, start: M.state.start, duck: M.state.duck };
+            M.state.bpm = 120; M.state.start = 6; M.state.duck = 0.28;
+            M.state.items = [
+                { cueId: 'w_start', beats: 8 },
+                { cueId: 'w01', beats: 16, countIn: true },
+                { cueId: 'w02', beats: 16 },
+                { cueId: 'w_end', beats: 8 }
+            ];
+            M.recompute();
+            const tl = M.state.timeline;
+            const it = tl.items[1];
+            const own = M.state.durations['w01'], own2 = M.state.durations['w02'];
+            const cdur = M.state.durations['w_count'];
+            const sr = 44100;
+
+            function lowBand(ch) {
+                let sig = Float32Array.from(ch);
+                const a = 1 - Math.exp(-2 * Math.PI * 150 / sr);
+                for (let pass = 0; pass < 4; pass++) {
+                    let y = 0;
+                    for (let i = 0; i < sig.length; i++) { y += a * (sig[i] - y); sig[i] = y; }
+                }
+                return sig;
+            }
+            function series(sig) {
+                const win = Math.floor(sr * 0.1), out = [];
+                for (let i = 0; i + win <= sig.length; i += win) {
+                    let s = 0;
+                    for (let k = 0; k < win; k += 4) s += sig[i + k] * sig[i + k];
+                    out.push(Math.sqrt(s / (win / 4)));
+                }
+                return out;
+            }
+            function mean(arr, a, b) {
+                const lo = Math.floor(a * 10), hi = Math.max(lo + 1, Math.floor(b * 10));
+                const v = arr.slice(Math.max(0, lo), Math.min(arr.length, hi));
+                return v.reduce((x, y) => x + y, 0) / Math.max(1, v.length);
+            }
+
+            const A = await M.renderMix();                       // 실제 노래 + 덕킹(28%)
+            M.state.duck = 1;
+            const A0 = await M.renderMix();                      // 같은 노래, 덕킹만 끔 (같은 구간 비교용)
+            M.state.duck = 0.28;
+            const orig = M.state.track.buffer, dur = M.state.track.dur;
+            const oc = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+            M.state.track.buffer = oc.createBuffer(2, Math.ceil(dur * sr), sr);   // 노래만 무음 → 목소리만
+            const B = await M.renderMix();
+            M.state.track.buffer = orig;
+            M.state.bpm = saved.bpm; M.state.start = saved.start; M.state.duck = saved.duck;
+            M.recompute();
+
+            const lowA = series(lowBand(A[0]));
+            const lowA0 = series(lowBand(A0[0]));
+            const lowB = series(lowBand(B[0]));
+            const voice = B[0];
+            function rms(a, b) {
+                let s = 0, n = 0;
+                for (let i = Math.floor(a * sr); i < Math.min(voice.length, Math.floor(b * sr)); i++) { s += voice[i] * voice[i]; n++; }
+                return n ? Math.sqrt(s / n) : 0;
+            }
+            const it2 = tl.items[2];
+            return {
+                start: it.start, countAt: it.countAt, countEnd: it.countEnd, cdur: cdur,
+                musicBefore: mean(lowA, it.start - 1.4, it.start - 0.5),
+                musicDuringCount: mean(lowA, it.countAt + 0.3, it.countAt + 0.9),
+                musicDuringFull: mean(lowA0, it.countAt + 0.3, it.countAt + 0.9),
+                leakDuringCount: mean(lowB, it.countAt + 0.3, it.countAt + 0.9),
+                voiceAtName: rms(it.start, it.start + 0.4),
+                voiceGap: rms(it.start + own + 0.02, it.countAt - 0.02),
+                voiceAtCount: rms(it.countAt + 0.15, it.countAt + 0.6),
+                voiceAfterCount: rms(it.countEnd + 0.25, it.countEnd + 0.9),
+                voiceOffAfter: rms(it2.start + own2 + 0.15, it2.start + own2 + 0.8),
+                total: tl.total
+            };
+        }""")
+        leak2 = cnt["leakDuringCount"] ** 2
+        gain_cnt = math.sqrt(max(0.0, cnt["musicDuringCount"] ** 2 - leak2)) / max(
+            1e-6, math.sqrt(max(0.0, cnt["musicDuringFull"] ** 2 - leak2)))
+        check("구령 소리 동안에도 노래가 줄어 있음 (설정 28%% · 실측 %.0f%%, 리미터로 조금 높게)" % (gain_cnt * 100),
+              0.20 <= gain_cnt <= 0.55, cnt)
+        check("이름과 구령 사이는 조용 (%.4f)" % cnt["voiceGap"],
+              cnt["voiceGap"] < max(0.002, cnt["voiceAtName"] * 0.2), cnt)
+        check("이름 뒤로 구령 소리가 이어짐 (%.4f)" % cnt["voiceAtCount"],
+              cnt["voiceAtCount"] > max(0.004, cnt["voiceAtName"] * 0.3), cnt)
+        check("구령이 끝나면 다시 조용 (%.4f)" % cnt["voiceAfterCount"],
+              cnt["voiceAfterCount"] < max(0.002, cnt["voiceAtCount"] * 0.25), cnt)
+        check("구령을 안 켠 카드에는 구령이 없음 (%.4f)" % cnt["voiceOffAfter"],
+              cnt["voiceOffAfter"] < max(0.002, cnt["voiceAtCount"] * 0.25), cnt)
+        check("구령 길이가 음성 파일과 같음 (%.2f초)" % cnt["cdur"],
+              abs((cnt["countEnd"] - cnt["countAt"]) - cnt["cdur"]) < 0.01, cnt)
+
+        # 카드 하나만 ▶ 미리 듣기 해도 이름 + 구령이 같이 나옴
+        page.click("#timeline .item:nth-child(2) [data-act='play']")
+        page.wait_for_timeout(800)
+        check("카드 ▶ 미리 듣기도 카드별 구령 포함해 재생",
+              page.evaluate("() => !!window.__musicpick.state.playing"))
+        check("카드 ▶ 재생 중 JS 오류 없음", not errors, errors[:3])
+        page.click("#playBtn")
+        page.wait_for_timeout(200)
+        check("카드 ▶ 미리 듣기 정지", page.evaluate("() => !window.__musicpick.state.playing"))
+
         # ---------------------------------------------------------- 6. 저장 (MP3 · WAV)
         section("6. 저장 — MP3 기본 · 이름 변경 · WAV")
         check("기본 저장 이름", page.input_value("#fileName").startswith("뮤직픽_음악몸풀기_"), page.input_value("#fileName"))
@@ -759,6 +972,9 @@ def main():
         check("복원해도 저장해 둔 BPM 128 유지", page.input_value("#bpmInput") == "128", page.input_value("#bpmInput"))
         check("복원할 땐 박자 다시 찾지 않음", "찾는 중" not in page.inner_text("#bpmHint"), page.inner_text("#bpmHint"))
         check("복원 후 재생 버튼 살아있음", page.evaluate("() => !document.getElementById('playBtn').disabled"))
+        check("새로 고침 뒤에도 카드별 📣 구령이 켜져 있음", page.eval_on_selector(
+            "#timeline .item:nth-child(2) .count-pill", "e => e.classList.contains('on')"),
+              page.eval_on_selector_all("#timeline .item .count-pill", "els => els.map(e => e.textContent)"))
         rec_rope = page.evaluate("""() => new Promise(res => {
             const r = indexedDB.open('musicpick_db', 1);
             r.onsuccess = () => {
@@ -831,8 +1047,8 @@ def main():
         if not ok_:
             print("  ✗ " + name + "  << " + str(detail))
     print("\n스크린샷:")
-    for f in ("music-pick-home.png", "music-pick-studio.png", "music-pick-desktop-home.png",
-              "music-pick-desktop-studio.png", "music-pick-install.png"):
+    for f in ("music-pick-home.png", "music-pick-studio.png", "music-pick-card-cue.png",
+              "music-pick-desktop-home.png", "music-pick-desktop-studio.png", "music-pick-install.png"):
         pth = os.path.join(SHOTS, f)
         if os.path.exists(pth):
             print("  %s  (%.0fKB)" % (pth, os.path.getsize(pth) / 1024))

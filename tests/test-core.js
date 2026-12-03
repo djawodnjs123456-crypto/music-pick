@@ -77,6 +77,66 @@
       cs.filter(function (c) { return c.kind === 'end'; }).length === 1;
   }));
 
+  /* 📣 카드별 구령 — 동작 이름 뒤에 '원! 투! 쓰리! 포!' */
+  section('카드별 구령 (countIn)');
+
+  eq('몸풀기 카드 구령 id', C.countCueId('warmup'), 'w_count');
+  eq('줄넘기 카드 구령 id', C.countCueId('rope'), 'r_count');
+  eq('없는 모드는 빈 값', C.countCueId('nope'), '');
+  near('이름 뒤 쉼은 0.12초', C.COUNT_GAP, 0.12);
+
+  var ctl = C.computeTimeline({
+    bpm: 120, start: 6,
+    items: [{ cueId: 'w01', beats: 16, countIn: true }, { cueId: 'w02', beats: 16 }],
+    cueDur: { w01: 1.5, w02: 1.5, w_count: 2.157 }, countCueId: 'w_count',
+    tail: 3, fade: 3, audioDur: 0
+  });
+  near('구령은 이름이 끝난 뒤 0.12초', ctl.items[0].countAt, 6 + 1.5 + 0.12);
+  near('구령 길이', ctl.items[0].countDur, 2.157);
+  near('구령 끝', ctl.items[0].countEnd, 6 + 1.5 + 0.12 + 2.157);
+  near('말이 끝나는 시각은 구령 끝', ctl.items[0].voiceEnd, 6 + 1.5 + 0.12 + 2.157);
+  ok('16박(8초) 카드 안에 들어감', ctl.items[0].tight === undefined);
+  ok('안 켠 카드에는 구령 없음', ctl.items[1].countAt === undefined);
+  near('덕킹 창이 이름부터 구령 끝까지', ctl.cueWindows[0].end, 6 + 1.5 + 0.12 + 2.157 + 0.06, 0.02);
+  eq('카드 구령 id를 타임라인에 남김', ctl.countCueId, 'w_count');
+
+  var dev = C.buildDuckEnvelope(ctl.cueWindows, { duck: 0.28, total: ctl.total });
+  near('구령 소리 동안에도 노래는 28%', C.envelopeGainAt(dev, ctl.items[0].countAt + 0.6), 0.28, 0.02);
+  near('이름 말하는 동안도 28%', C.envelopeGainAt(dev, ctl.items[0].start + 0.4), 0.28, 0.02);
+  near('구령이 끝나면 볼륨 회복', C.envelopeGainAt(dev, ctl.items[0].countEnd + 0.6), 1, 0.02);
+
+  var tight = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'a', beats: 4, countIn: true }],
+    cueDur: { a: 1.5, w_count: 2.157 }, countCueId: 'w_count', tail: 0, fade: 0
+  });
+  ok('4박 카드는 구령이 박자를 넘어 tight', tight.items[0].tight === true);
+  near('넘쳐도 구령은 이름 뒤에 그대로', tight.items[0].countAt, 1.62);
+
+  var lastTl = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'a', beats: 16, countIn: true }],
+    cueDur: { a: 1.5, w_count: 2.157 }, countCueId: 'w_count', tail: 3, fade: 3
+  });
+  near('여운은 구령이 끝난 뒤부터', lastTl.anchor, 1.5 + 0.12 + 2.157);
+  near('총 길이 = 구령 끝 + 여운 + 페이드', lastTl.total, 1.5 + 0.12 + 2.157 + 6);
+
+  var selfTl = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'w_count', beats: 4, countIn: true }],
+    cueDur: { w_count: 2.157 }, countCueId: 'w_count', tail: 0, fade: 0
+  });
+  ok('구령 카드 자체에는 또 붙지 않음', selfTl.items[0].countAt === undefined);
+
+  var noId = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'a', beats: 16, countIn: true }],
+    cueDur: { a: 1.5, w_count: 2.157 }, tail: 0, fade: 0
+  });
+  ok('카드 구령 id가 없으면 무시', noId.items[0].countAt === undefined);
+
+  var plainTl = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'a', beats: 16 }],
+    cueDur: { a: 1.5, w_count: 2.157 }, countCueId: 'w_count', tail: 0, fade: 0
+  });
+  ok('countIn 없으면 예전과 똑같음', plainTl.items[0].countAt === undefined && Math.abs(plainTl.items[0].voiceEnd - 1.5) < 1e-9);
+
   /* 요청받은 실제 기술 이름 */
   var ropeLabels = R.cues.map(function (c) { return c.label; });
   ['모아뛰기', '앞뒤이동뛰기', '좌우이동뛰기', '가위바위보뛰기', '2중뛰기', '더블스윙', 'CO', 'CC', 'SO', 'SC', 'DC',
