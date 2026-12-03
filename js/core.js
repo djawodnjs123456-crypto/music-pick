@@ -20,14 +20,12 @@
    * ============================================================ */
 
   var GROUPS_WARMUP = [
-    { id: 'count', name: '구령', emoji: '📣' },
     { id: 'start', name: '시작·마무리', emoji: '♪' },
     { id: 'stand', name: '서서', emoji: '🧍' },
     { id: 'sit', name: '앉아서', emoji: '🪑' }
   ];
 
   var GROUPS_ROPE = [
-    { id: 'count', name: '구령', emoji: '📣' },
     { id: 'start', name: '시작·마무리', emoji: '♪' },
     { id: 'b', name: '초급', emoji: '🌱' },
     { id: 'i', name: '중급', emoji: '🔥' },
@@ -35,11 +33,12 @@
   ];
 
   /* 📣 구령 카운트인 — '원 투 쓰리 포!' 한 번에 세는 소리.
-     몸풀기·줄넘기 어느 쪽에서나 첫 탭에 바로 담을 수 있게 맨 앞 그룹에 둡니다.
+     탭 그룹에 넣지 않고 탭 위 '바로 쓰는 구령' 줄에 늘 보이게 둡니다.
+     (모드를 오가도 한 번에 눌러 담을 수 있고, 탭 줄이 길어져 밀리지 않습니다.)
      담을 때 기본 4박(한 마디)이라 다음 동작이 바로 이어집니다. */
   function countCue(id) {
     return { id: id, label: '구령 (원 투 쓰리 포!)', say: '원! 투! 쓰리! 포!',
-      file: 'audio/count_1234.wav', group: 'count', kind: 'cue', beats: 4 };
+      file: 'audio/count_1234.wav', group: 'quick', kind: 'cue', beats: 4, pin: true };
   }
 
   var WARMUP_CUES = [
@@ -149,6 +148,13 @@
     if (!m) return null;
     for (var i = 0; i < m.cues.length; i++) if (m.cues[i].id === id) return m.cues[i];
     return null;
+  }
+
+  /* 탭 위에 늘 붙어 있는 '바로 쓰는 구령' */
+  function pinnedCues(mode) {
+    var m = MODES[mode];
+    if (!m) return [];
+    return m.cues.filter(function (c) { return c.pin === true; });
   }
 
   function cuesInGroup(mode, group) {
@@ -666,6 +672,7 @@
     getMode: getMode,
     cueById: cueById,
     cuesInGroup: cuesInGroup,
+    pinnedCues: pinnedCues,
     defaultTimeline: defaultTimeline,
     BEATS_OPTIONS: BEATS_OPTIONS,
     clamp: clamp,

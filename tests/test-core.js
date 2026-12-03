@@ -44,10 +44,9 @@
 
   ['warmup', 'rope'].forEach(function (m) {
     var mode = C.getMode(m);
-    var group = mode.groups[0];
-    var cue = C.cuesInGroup(m, 'count')[0];
-    ok(m + ' 첫 탭이 구령 그룹', group.id === 'count' && group.name === '구령');
-    ok(m + ' 구령 탭에 카운트인 1개', C.cuesInGroup(m, 'count').length === 1 && !!cue);
+    var cue = C.pinnedCues(m)[0];
+    ok(m + ' 바로 쓰는 구령 줄에 카운트인 1개', C.pinnedCues(m).length === 1 && !!cue);
+    ok(m + ' 카운트인은 탭 그룹에 넣지 않음', !!cue && mode.groups.every(function (g) { return g.id !== cue.group; }));
     ok(m + ' 카운트인 이름', !!cue && cue.label === '구령 (원 투 쓰리 포!)');
     ok(m + ' 카운트인 읽기', !!cue && cue.say === '원! 투! 쓰리! 포!');
     ok(m + ' 카운트인 음성', !!cue && cue.file === 'audio/count_1234.wav');

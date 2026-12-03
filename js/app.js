@@ -557,6 +557,7 @@
   /* ---------------------------------------------------------- 구령 팔레트 */
   function renderTabs() {
     var mode = C.getMode(state.mode);
+    renderQuickCues(mode);
     var box = el.groupTabs;
     box.innerHTML = '';
     mode.groups.forEach(function (grp) {
@@ -569,9 +570,31 @@
     });
     var active = mode.groups.filter(function (g) { return g.id === state.group; })[0] || mode.groups[0];
     el.paletteTitle.textContent = active ? active.name + ' 구령' : '구령';
-    el.addAllBtn.hidden = !active || state.group === 'start' ||
-      C.cuesInGroup(state.mode, state.group).length < 2;
+    el.addAllBtn.hidden = !active || state.group === 'start';
     renderPalette();
+  }
+
+  /* 탭 위에 늘 붙어 있는 '바로 쓰는 구령' (📣 원 투 쓰리 포!) */
+  function renderQuickCues(mode) {
+    var box = el.quickCues;
+    if (!box) return;
+    box.innerHTML = '';
+    var cues = C.pinnedCues(mode.id);
+    box.parentNode.hidden = !cues.length;
+    cues.forEach(function (cue) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (cue.kind ? ' kind-' + cue.kind : '');
+      b.dataset.cue = cue.id;
+      b.title = cue.say;
+      var s = document.createElement('span');
+      s.textContent = '📣 ' + cue.label;
+      var em = document.createElement('em');
+      em.textContent = '+';
+      b.appendChild(s);
+      b.appendChild(em);
+      box.appendChild(b);
+    });
   }
 
   function renderPalette() {
@@ -1330,6 +1353,11 @@
       state.group = b.dataset.group;
       renderTabs();
     });
+    el.quickCues.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cue]');
+      if (!b) return;
+      addCue(b.dataset.cue);
+    });
     el.cuePalette.addEventListener('click', function (e) {
       var b = e.target.closest('[data-cue]');
       if (!b) return;
@@ -1484,7 +1512,7 @@
       changeTrack: $('changeTrack'), wave: $('wave'), waveEnd: $('waveEnd'),
       bpmInput: $('bpmInput'), bpmMinus: $('bpmMinus'), bpmPlus: $('bpmPlus'), tapBtn: $('tapBtn'), bpmHint: $('bpmHint'), bpmTag: $('bpmTag'),
       startInput: $('startInput'), usePos: $('usePos'), songPlay: $('songPlay'), songBar: $('songBar'), songTime: $('songTime'),
-      groupTabs: $('groupTabs'), cuePalette: $('cuePalette'), paletteTitle: $('paletteTitle'), addAllBtn: $('addAllBtn'),
+      groupTabs: $('groupTabs'), quickCues: $('quickCues'), cuePalette: $('cuePalette'), paletteTitle: $('paletteTitle'), addAllBtn: $('addAllBtn'),
       timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), timelineTip: $('tlTip'), clearList: $('clearList'),
       sumTotal: $('sumTotal'), sumCues: $('sumCues'), sumFade: $('sumFade'),
       tailMinus: $('tailMinus'), tailPlus: $('tailPlus'), tailVal: $('tailVal'),

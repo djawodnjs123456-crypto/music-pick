@@ -214,10 +214,13 @@
   .songbar time{font-size:11.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;flex:0 0 auto}
 
   /* 구령 팔레트 */
-  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .tabs{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .quick-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 9px}
+  .quick-row .quick-label{font-size:11.5px;font-weight:800;color:var(--muted)}
+  .quick-row .palette{margin:0}
   .tabs::-webkit-scrollbar{display:none}
   .tab{
-    flex:0 0 auto;padding:8px 12px;border-radius:999px;font-size:12.5px;font-weight:800;
+    flex:0 0 auto;padding:8px 10px;border-radius:999px;font-size:12px;font-weight:800;
     background:#f4f5fa;color:var(--ink2);border:1px solid transparent;white-space:nowrap;
   }
   .tab.on{background:var(--ink);color:#fff}
@@ -530,6 +533,11 @@
           <p>구령을 누르면 아래 순서에 담겨요</p>
         </div>
         <div class="right"><button class="link-btn" id="clearList">전체 지우기</button></div>
+      </div>
+
+      <div class="quick-row">
+        <span class="quick-label">바로 쓰는 구령</span>
+        <div class="palette quick" id="quickCues"></div>
       </div>
 
       <div class="tabs" id="groupTabs"></div>

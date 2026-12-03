@@ -324,15 +324,16 @@ def main():
         check("시각 0:06 · 0:10 · 0:18 · 0:26", item_times(page) == ["0:06.0", "0:10.0", "0:18.0", "0:26.0"], item_times(page))
         check("타임라인 count 표시", page.inner_text("#timelineCount") == "4개")
 
-        # 📣 구령(원 투 쓰리 포!) 카운트인
-        first_tab = page.eval_on_selector("#groupTabs .tab", "e => e.textContent")
-        check("첫 탭이 📣 구령", "구령" in first_tab, first_tab)
-        open_group(page, "count")
-        chips = page.eval_on_selector_all("#cuePalette .chip", "els => els.map(e => e.textContent)")
-        check("구령 탭에 카운트인 1개", len(chips) == 1 and "원 투 쓰리 포" in chips[0], chips)
-        check("카운트인은 노란 칩", "kind-cue" in page.eval_on_selector("#cuePalette .chip", "e => e.className"))
-        check("한 개짜리 그룹은 '모두 담기' 숨김", page.is_hidden("#addAllBtn"))
-        add_cue(page, "w_count")
+        # 📣 구령(원 투 쓰리 포!) 카운트인 — 탭 위 '바로 쓰는 구령' 줄
+        quick = page.eval_on_selector_all("#quickCues .chip", "els => els.map(e => e.textContent)")
+        check("바로 쓰는 구령 줄에 카운트인 1개", len(quick) == 1 and "원 투 쓰리 포" in quick[0], quick)
+        check("카운트인은 노란 칩", "kind-cue" in page.eval_on_selector("#quickCues .chip", "e => e.className"))
+        tabs_w = page.eval_on_selector_all("#groupTabs .tab", "els => els.map(e => e.textContent)")
+        check("탭에는 구령이 끼지 않음 (탭 3개 그대로)", len(tabs_w) == 3 and all("구령" not in t for t in tabs_w), tabs_w)
+        check("탭 줄이 화면 안에 다 들어옴", page.evaluate(
+            "() => { const t = document.getElementById('groupTabs'); return t.scrollWidth <= t.clientWidth + 1; }"))
+        page.click("#quickCues .chip")
+        page.wait_for_timeout(200)
         check("카운트인 담기 → 5개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 5, item_labels(page))
         check("카운트인 기본 4박", page.eval_on_selector("#timeline .item:nth-child(5) .beats .on", "e => e.textContent") == "4",
               page.eval_on_selector("#timeline .item:nth-child(5) .beats", "e => e.textContent"))
@@ -693,6 +694,19 @@ def main():
         page.wait_for_timeout(300)
         check("줄넘기 스튜디오 · 초급 18", page.eval_on_selector_all("#cuePalette .chip", "e => e.length") == 18,
               page.eval_on_selector_all("#cuePalette .chip", "e => e.length"))
+        check("줄넘기에도 바로 쓰는 구령 보임", page.is_visible("#quickCues .chip") and
+              "원 투 쓰리 포" in page.inner_text("#quickCues"), page.inner_text("#quickCues"))
+        tabs_r = page.eval_on_selector_all("#groupTabs .tab", "els => els.map(e => e.textContent)")
+        check("줄넘기 탭 4개 · 탭 줄 넘침 없음", len(tabs_r) == 4 and page.evaluate(
+            "() => { const t = document.getElementById('groupTabs'); return t.scrollWidth <= t.clientWidth + 1; }"), tabs_r)
+        page.set_viewport_size({"width": 360, "height": 780})
+        page.wait_for_timeout(250)
+        check("360px에서도 줄넘기 탭이 다 보임", page.evaluate(
+            "() => { const t = document.getElementById('groupTabs'); return t.scrollWidth <= t.clientWidth + 1; }"),
+              page.evaluate("() => { const t = document.getElementById('groupTabs'); return [t.scrollWidth, t.clientWidth]; }"))
+        check("360px 가로 넘침 없음", no_h_overflow(page))
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
         check("기본 순서 시작+마무리 2개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 2)
         page.click("#addAllBtn")
         page.wait_for_timeout(300)
