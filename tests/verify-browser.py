@@ -239,12 +239,12 @@ def main():
         ver = page.evaluate("""async () => {
             const html = await (await fetch('index.html')).text();
             const sw = await (await fetch('sw.js')).text();
-            const m = html.match(/뮤직픽 v(\\d+(?:\\.\\d+)?)/);
+            const m = html.match(/Patch 1\\.0\\.(\\d+)/);
             const c = sw.match(/CACHE = 'musicpick-v(\\d+)'/);
-            return { footer: m ? m[0] : '', cache: c ? c[1] : '' };
+            return { badge: m ? m[1] : '', cache: c ? c[1] : '' };
         }""")
-        check("홈 아래 버전 표시가 sw.js 캐시 버전과 같음 (%s / v%s)" % (ver["footer"], ver["cache"]),
-              ver["footer"] == "뮤직픽 v" + ver["cache"] and ver["cache"] == "9", ver)
+        check("홈 아래 패치 배지가 sw.js 캐시 버전과 같음 (1.0.%s / v%s)" % (ver["badge"], ver["cache"]),
+              ver["badge"] == ver["cache"] and ver["cache"] == "11", ver)
 
         man = page.evaluate("""async () => {
             const m = await (await fetch('manifest.webmanifest')).json();
@@ -255,19 +255,21 @@ def main():
         sw = page.evaluate("""async () => {
             if (!('serviceWorker' in navigator)) return { sw: false };
             const reg = await navigator.serviceWorker.ready;
+            const name = (await (await fetch('sw.js')).text()).match(/CACHE = '(musicpick-v\\d+)'/);
+            const target = name ? name[1] : '';
             for (let i = 0; i < 60; i++) {
                 const keys = await caches.keys();
-                if (keys.includes('musicpick-v9')) {
-                    const c = await caches.open('musicpick-v9');
+                if (keys.includes(target)) {
+                    const c = await caches.open(target);
                     const n = (await c.keys()).length;
-                    return { sw: !!reg.active, keys, cached: n };
+                    return { sw: !!reg.active, keys, cached: n, name: target };
                 }
                 await new Promise(r => setTimeout(r, 500));
             }
-            return { sw: !!reg.active, keys: await caches.keys(), cached: 0 };
+            return { sw: !!reg.active, keys: await caches.keys(), cached: 0, name: target };
         }""")
-        check("서비스 워커 등록·캐시 준비 (musicpick-v9, %s개)" % sw.get("cached"),
-              sw.get("sw") and "musicpick-v9" in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
+        check("서비스 워커 등록·캐시 준비 (%s, %s개)" % (sw.get("name"), sw.get("cached")),
+              sw.get("sw") and sw.get("name") in sw.get("keys", []) and sw.get("cached", 0) >= 60, sw)
 
         # ---------------------------------------------------------- 3. 모바일 홈
         section("3. 모바일 홈 (390×844)")
@@ -281,6 +283,27 @@ def main():
         body_text = page.inner_text("body")
         check("'+ 새 음악 메뉴 추가' 없음", "새 음악 메뉴" not in body_text)
         check("헤더 '뮤직픽' · '도장 수업 음원 스튜디오'", "뮤직픽" in body_text and "도장 수업 음원 스튜디오" in body_text)
+        # 홈은 한눈에: 스크롤 없이 카드 2개 + 오른쪽 아래 패치 배지
+        fits = page.evaluate("""() => {
+            const b = document.getElementById('patchRefresh');
+            const foot = document.querySelector('.foot-bar');
+            const cards = Array.from(document.querySelectorAll('#hubCards .hub-card'));
+            const last = cards[cards.length - 1].getBoundingClientRect();
+            const br = b ? b.getBoundingClientRect() : null;
+            const fr = foot ? foot.getBoundingClientRect() : null;
+            return {
+                visible: !!b && br.width > 0 && br.height > 0 && br.top > last.bottom,
+                rightAligned: !!br && !!fr && (br.right > fr.right - 40),
+                noScroll: document.documentElement.scrollHeight <= window.innerHeight + 2,
+                how: !!document.querySelector('.how'),
+                eyebrow: !!document.querySelector('.eyebrow'),
+                text: b ? b.textContent.trim() : ''
+            };
+        }""")
+        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.11" in fits["text"], fits)
+        check("홈: 배지가 오른쪽 정렬", fits["rightAligned"], fits)
+        check("홈: 390×844에서 스크롤 없이 카드·배지 모두 보임", fits["noScroll"], fits)
+        check("홈: '이렇게 만들어져요' 설명 카드·상단 배지 없음", not fits["how"] and not fits["eyebrow"], fits)
         check("홈 JS 오류 없음", not errors, errors)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-home.png"), full_page=True)
 

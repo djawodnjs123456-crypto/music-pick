@@ -1608,6 +1608,44 @@
     });
     el.backBtn.addEventListener('click', goHome);
 
+    /* 패치 배지 — 서비스 워커 캐시만 비우고 새로고침 (localStorage·IndexedDB는 그대로) */
+    (function bindPatch() {
+      var pb = $('patchRefresh');
+      if (!pb) return;
+      var go = function () {
+        toast('최신 버전 불러오는 중…');
+        var done = false;
+        var finish = function () {
+          if (done) return;
+          done = true;
+          var u = new URL(location.href);
+          u.searchParams.set('_r', Date.now());
+          location.replace(u.toString());
+        };
+        var tasks = [];
+        try {
+          if ('caches' in window) {
+            tasks.push(caches.keys().then(function (ks) {
+              return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+            }));
+          }
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+            tasks.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+            }));
+          }
+        } catch (e) {}
+        /* 안내 문구가 보이도록 최소 0.25초는 두고, 늦어도 0.9초 안에 새로고침 */
+        var afterTasks = function () { setTimeout(finish, 250); };
+        Promise.all(tasks).then(afterTasks, afterTasks);
+        setTimeout(finish, 900);
+      };
+      pb.addEventListener('click', go);
+      pb.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); }
+      });
+    })();
+
     /* 파일 */
     el.drop.addEventListener('click', function () { el.fileInput.click(); });
     el.fileInput.addEventListener('change', function (e) { readFile(e.target.files && e.target.files[0]); });

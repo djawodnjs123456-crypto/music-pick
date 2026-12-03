@@ -72,13 +72,14 @@
 
   /* ---------- 홈 ---------- */
   main{padding:20px 0 40px}
-  .hero{padding:6px 4px 18px}
-  .hero .eyebrow{
-    display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--accent);
-    background:var(--accent-soft);padding:5px 10px;border-radius:999px;margin-bottom:10px;
+  main#viewHome{
+    display:flex; flex-direction:column;
+    padding:18px 0 calc(18px + var(--safe-b));
+    min-height:calc(100dvh - 64px);
   }
-  .hero h2{font-size:25px;font-weight:850;letter-spacing:-.04em;line-height:1.28}
-  .hero p{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.55;max-width:32em}
+  main#viewHome .wrap{flex:1; display:flex; flex-direction:column}
+  .hero{padding:0 4px 16px}
+  .hero h2{font-size:24px;font-weight:850;letter-spacing:-.04em;line-height:1.28}
 
   .hub{display:grid;gap:12px;margin-top:6px}
   @media(min-width:700px){.hub{grid-template-columns:1fr 1fr}}
@@ -112,15 +113,22 @@
   }
   .hub-card.rope .hub-go{background:var(--amber);box-shadow:0 6px 14px rgba(245,158,11,.34)}
 
-  .how{margin-top:22px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px 16px 6px;box-shadow:var(--shadow-sm)}
-  .how h3{font-size:13px;font-weight:800;color:var(--muted);letter-spacing:.02em;margin-bottom:10px}
-  .how li{display:flex;gap:10px;padding:7px 0;font-size:13.5px;color:var(--ink2);align-items:flex-start}
-  .how li b{color:var(--ink)}
-  .how .n{
-    flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
-    font-size:11px;font-weight:800;display:grid;place-items:center;margin-top:2px;
-  }
   .foot-note{margin:18px 4px 0;font-size:12px;color:#969cb3;line-height:1.6}
+  .foot-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:auto 4px 0;padding-top:18px}
+  .foot-bar .foot-note{margin:0}
+  /* 패치 버전 · 원터치 새로고침 배지 */
+  .patch-tag{
+    margin-left:auto; display:inline-flex; align-items:center; gap:6px;
+    padding:3px 10px; border-radius:999px; line-height:1.5;
+    background:#f4f5fb; border:1px solid #e5e7f2;
+    color:#858da6; font-size:11.5px; font-weight:800; letter-spacing:.03em;
+    white-space:nowrap; cursor:pointer; user-select:none;
+    transition:background .16s, color .16s, border-color .16s;
+  }
+  .patch-tag:hover{background:#eceefa; border-color:#d8dcee; color:#5b6478}
+  .patch-tag:active{transform:scale(.97)}
+  .patch-tag:focus-visible{outline:2px solid #a9b1c9; outline-offset:2px}
+  .patch-dot{width:6px; height:6px; border-radius:50%; background:#38e29d; box-shadow:0 0 6px rgba(56,226,157,.6)}
 
   /* ---------- 스튜디오 ---------- */
   .studio-head{display:flex;align-items:flex-start;gap:10px;padding:16px 0 6px}
@@ -443,9 +451,7 @@
 <main id="viewHome">
   <div class="wrap">
     <section class="hero">
-      <span class="eyebrow">🎧 음악 + 구령, 한 번에</span>
-      <h2>수업 음원,<br>노래에 구령만 얹으면 끝</h2>
-      <p>노래를 올리고 구령을 순서대로 누르면 박자에 딱 맞춰 섞어 드려요. 구령이 나올 때 노래는 자동으로 작아지고, 끝은 부드럽게 사라집니다.</p>
+      <h2>노래에 구령만 얹으면 끝</h2>
     </section>
 
     <div class="hub" id="hubCards">
@@ -470,16 +476,10 @@
       </button>
     </div>
 
-    <section class="how">
-      <h3>이렇게 만들어져요</h3>
-      <ul>
-        <li><span class="n">1</span><span><b>노래와 박자</b> — 노래를 올리면 BPM을 자동으로 찾고, 노래 시작 위치(후렴)와 구령 시작 시간을 정해요.</span></li>
-        <li><span class="n">2</span><span><b>구령 순서</b> — 쓰는 구령만 눌러 담고, 박자 길이(4·8·16·32)를 고르면 시각이 자동 계산돼요.</span></li>
-        <li><span class="n">3</span><span><b>미리 듣고 저장</b> — 덕킹·페이드까지 그대로 들려주고, <b>MP3</b>로 내려받아요.</span></li>
-      </ul>
-    </section>
-
-    <p class="foot-note">노래 파일은 기기 안에서만 처리돼요. 서버로 올리지 않습니다.<br>뮤직픽 v10 · 도장 수업 음원 스튜디오</p>
+    <div class="foot-bar">
+      <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.11 🔄</span>
+    </div>
   </div>
 </main>
 
@@ -697,8 +697,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=10"></script>
-<script src="js/vendor/lame.min.js?v=10"></script>
-<script src="js/app.js?v=10"></script>
+<script src="js/core.js?v=11"></script>
+<script src="js/vendor/lame.min.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>
