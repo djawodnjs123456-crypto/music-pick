@@ -1695,8 +1695,10 @@
     el.usePos.addEventListener('click', function () {
       if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
       var pos = songPlayer ? songPos() : songPlayerOffset;
-      if (pos <= 0) { toast('먼저 노래를 재생한 뒤 눌러 주세요', true); return; }
-      state.start = Math.min(pos, Math.max(0, state.track.dur - state.songStart - 0.2));
+      var ss = state.songStart || 0;
+      if (pos <= 0 && ss <= 0) { toast('먼저 노래를 재생한 뒤 눌러 주세요', true); return; }
+      var rel = Math.max(0, pos - ss);
+      state.start = Math.min(rel, Math.max(0, state.track.dur - ss - 0.2));
       el.startInput.value = C.fmtClock(state.start);
       recompute(); saveSettings(); updatePlayerLabels();
       toast('구령 시작을 ' + C.fmtClock(state.start) + '로 맞췄어요');
