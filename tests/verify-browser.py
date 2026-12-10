@@ -244,7 +244,7 @@ def main():
             return { badge: m ? m[1] : '', cache: c ? c[1] : '' };
         }""")
         check("홈 아래 패치 배지가 sw.js 캐시 버전과 같음 (1.0.%s / v%s)" % (ver["badge"], ver["cache"]),
-              ver["badge"] == ver["cache"] and ver["cache"] == "13", ver)
+              ver["badge"] == ver["cache"] and ver["cache"] == "14", ver)
 
         man = page.evaluate("""async () => {
             const m = await (await fetch('manifest.webmanifest')).json();
@@ -300,7 +300,7 @@ def main():
                 text: b ? b.textContent.trim() : ''
             };
         }""")
-        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.13" in fits["text"], fits)
+        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.14" in fits["text"], fits)
         check("홈: 배지가 오른쪽 정렬", fits["rightAligned"], fits)
         check("홈: 390×844에서 스크롤 없이 카드·배지 모두 보임", fits["noScroll"], fits)
         check("홈: '이렇게 만들어져요' 설명 카드·상단 배지 없음", not fits["how"] and not fits["eyebrow"], fits)
@@ -1195,6 +1195,187 @@ def main():
         check("중간(3초)부터 들을 때도 위치를 더해 잡음 (18.0초)",
               abs(trim["gSeek"]["offset"] - 18) <= 0.001, trim["gSeek"])
         check("테스트 뒤 상태 되돌림", abs(trim["restored"] - 0) <= 0.001, trim["restored"])
+
+        # ---------------------------------------------------------- 5f. 노래 볼륨 (v14)
+        section("5f. 노래 볼륨 슬라이더 (v14)")
+
+        ui = page.evaluate("""() => {
+            const r = document.getElementById('musicRange');
+            const duck = document.getElementById('duckRange');
+            const set = r.closest('.setting');
+            return { exists: !!r, min: r.min, max: r.max, step: r.step, value: r.value,
+                     val: document.getElementById('musicVal').textContent,
+                     label: set.querySelector('.txt b').textContent.trim(),
+                     desc: set.querySelector('.txt small').textContent.trim(),
+                     aboveDuck: r.getBoundingClientRect().top < duck.getBoundingClientRect().top };
+        }""")
+        check("노래 볼륨 슬라이더 (60~180 · step 5 · 기본 100)",
+              ui["exists"] and ui["min"] == "60" and ui["max"] == "180" and ui["step"] == "5" and ui["value"] == "100", ui)
+        check("이름 '노래 볼륨' · 설명 '배경 음악 전체 크기…'",
+              ui["label"] == "노래 볼륨" and "배경 음악 전체 크기" in ui["desc"], ui)
+        check("'구령 때 노래 볼륨' 바로 위에 놓임", ui["aboveDuck"], ui)
+        check("기본 표시 100%", ui["val"] == "100%", ui["val"])
+
+        for vw in (360, 390):
+            page.set_viewport_size({"width": vw, "height": 780 if vw == 360 else 844})
+            page.wait_for_timeout(250)
+            fitv = page.evaluate("""() => {
+                const set = document.getElementById('musicRange').closest('.setting');
+                const r = document.getElementById('musicRange').getBoundingClientRect();
+                return { overflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+                         rowOverflow: Math.max(0, set.scrollWidth - set.clientWidth),
+                         right: Math.round(r.right), vw: window.innerWidth, w: Math.round(r.width) };
+            }""")
+            check("%dpx 노래 볼륨 줄 넘침 0px (슬라이더 %dpx)" % (vw, fitv["w"]),
+                  fitv["overflow"] == 0 and fitv["rowOverflow"] == 0 and fitv["right"] <= fitv["vw"] - 8 and fitv["w"] >= 80,
+                  fitv)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(250)
+
+        vol = page.evaluate("""async () => {
+            const M = window.__musicpick;
+            const s = M.state;
+            const saved = { track: s.track, items: s.items.slice(), bpm: s.bpm, start: s.start, tail: s.tail,
+                            fade: s.fade, duck: s.duck, songStart: s.songStart, musicVol: s.musicVol };
+            const SR = 44100, DUR = 12;
+            function sine(amp) {
+                const oc = new OfflineAudioContext(2, SR * DUR, SR);
+                const b = oc.createBuffer(2, SR * DUR, SR);
+                for (let c = 0; c < 2; c++) {
+                    const d = b.getChannelData(c);
+                    for (let i = 0; i < d.length; i++) d[i] = amp * Math.sin(2 * Math.PI * 220 * i / SR);
+                }
+                return b;
+            }
+            function stats(chans, a, b) {
+                let peak = 0, clipped = 0, sum = 0, n = 0;
+                for (const ch of chans) {
+                    for (let i = 0; i < ch.length; i++) {
+                        const v = Math.abs(ch[i]);
+                        if (v > peak) peak = v;
+                        if (v >= 0.999) clipped++;
+                    }
+                }
+                const i0 = Math.floor(a * SR), i1 = Math.min(chans[0].length, Math.floor(b * SR));
+                for (let i = i0; i < i1; i++) { const v = chans[0][i]; sum += v * v; n++; }
+                return { peak: +peak.toFixed(4), clipped, rms: +Math.sqrt(sum / Math.max(1, n)).toFixed(5) };
+            }
+            /* 구령 1개(0~2.5초대) + 덕킹 끔 → 2.5~7.0초는 노래만, 페이드는 8초부터 */
+            s.bpm = 120; s.start = 0; s.tail = 6; s.fade = 2; s.songStart = 0; s.duck = 1;
+            s.items = [{ cueId: 'w_start', beats: 8 }];
+            M.recompute();
+            const win = [2.5, 7.0];
+
+            /* 1) 작은 사인(0.2) — 리미터가 안 걸리는 크기에서 배율만 측정 */
+            s.track = { name: 'sine', buffer: sine(0.2), dur: DUR, sr: SR, ch: 2 };
+            M.recompute();
+            s.musicVol = 1;   const q100 = stats(await M.renderMix(), win[0], win[1]);
+            s.musicVol = 1.5; const q150 = stats(await M.renderMix(), win[0], win[1]);
+            s.musicVol = 1.8; const q180 = stats(await M.renderMix(), win[0], win[1]);
+
+            /* 2) 큰 사인(0.9) — 180%면 1.46까지 치솟으려는 소리를 리미터가 막는지 */
+            s.track.buffer = sine(0.9);
+            s.musicVol = 1;   const loud100 = stats(await M.renderMix(), 1, 8);
+            s.musicVol = 1.8; const loud180 = stats(await M.renderMix(), 1, 8);
+
+            /* 3) 실제 노래 180% — 찢어짐 0건 */
+            s.track = saved.track;
+            M.recompute();
+            s.musicVol = 1;   const real100 = stats(await M.renderMix(), 0.5, s.timeline.total - 0.2);
+            s.musicVol = 1.8; const real180 = stats(await M.renderMix(), 0.5, s.timeline.total - 0.2);
+
+            s.track = saved.track; s.items = saved.items; s.bpm = saved.bpm; s.start = saved.start;
+            s.tail = saved.tail; s.fade = saved.fade; s.duck = saved.duck; s.songStart = saved.songStart;
+            s.musicVol = saved.musicVol;
+            M.recompute();
+            return { q100, q150, q180, loud100, loud180, real100, real180 };
+        }""")
+        r15 = vol["q150"]["rms"] / vol["q100"]["rms"]
+        r18 = vol["q180"]["rms"] / vol["q100"]["rms"]
+        check("100%% 기준 RMS %.4f → 150%%에서 %.2f배 (%.4f)" % (vol["q100"]["rms"], r15, vol["q150"]["rms"]),
+              1.45 <= r15 <= 1.55, vol)
+        check("180%%에서 %.2f배" % r18, 1.74 <= r18 <= 1.86, vol)
+        check("100/150/180%% 모두 클리핑 0건 (피크 %.2f / %.2f / %.2f)" %
+              (vol["q100"]["peak"], vol["q150"]["peak"], vol["q180"]["peak"]),
+              vol["q100"]["clipped"] == 0 and vol["q150"]["clipped"] == 0 and vol["q180"]["clipped"] == 0, vol)
+        check("큰 소리 180%%도 리미터가 1.0 아래로 막음 (피크 %.3f < 1.0, 클리핑 %d건)" %
+              (vol["loud180"]["peak"], vol["loud180"]["clipped"]),
+              vol["loud180"]["peak"] < 0.99 and vol["loud180"]["clipped"] == 0 and
+              vol["loud180"]["peak"] < vol["loud100"]["peak"] * 1.5, vol)
+        check("실제 노래 180%%도 클리핑 0건 (RMS %.3f → %.3f)" % (vol["real100"]["rms"], vol["real180"]["rms"]),
+              vol["real180"]["clipped"] == 0 and vol["real180"]["peak"] < 0.999 and
+              vol["real180"]["rms"] > vol["real100"]["rms"] * 1.2, vol)
+        graph = page.evaluate("""async () => {
+            const M = window.__musicpick;
+            M.state.musicVol = 1.5;
+            await M.renderMix();
+            const g = Object.assign({}, M.lastGraph);
+            M.state.musicVol = 1;
+            await M.renderMix();
+            return g;
+        }""")
+        check("리미터 설정 (threshold -1.5 · knee 3 · ratio 12 · attack 0.003 · release 0.08)",
+              abs(graph["limiter"]["threshold"] + 1.5) < 1e-6 and abs(graph["limiter"]["knee"] - 3) < 1e-6 and
+              abs(graph["limiter"]["ratio"] - 12) < 1e-6 and abs(graph["limiter"]["attack"] - 0.003) < 1e-6 and
+              abs(graph["limiter"]["release"] - 0.08) < 1e-6 and abs(graph["musicVol"] - 1.5) < 1e-6, graph)
+        check("리미터 뒤 소프트클립 안전장치 (0.85까지 그대로 · 최대 0.99)",
+              graph.get("safety", {}).get("knee") == 0.85 and graph.get("safety", {}).get("top") == 0.99, graph)
+
+        # 재생 중에 슬라이더를 움직이면 끊김 없이 바로 커지는지
+        page.evaluate("() => window.__musicpick.playMix(0)")
+        page.wait_for_timeout(700)
+        live0 = page.evaluate("() => ({ playing: !!window.__musicpick.state.playing, gain: window.__musicpick.mixVolume() })")
+        check("미리 듣기 시작 · 노래 게인 1.00", live0["playing"] and live0["gain"] is not None and abs(live0["gain"] - 1) < 0.01, live0)
+        page.evaluate("() => { const r = document.getElementById('musicRange'); r.value = '150'; r.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(350)
+        live1 = page.evaluate("""() => ({ playing: !!window.__musicpick.state.playing,
+            gain: window.__musicpick.mixVolume(), v: window.__musicpick.state.musicVol,
+            label: document.getElementById('musicVal').textContent,
+            sub: document.getElementById('playerSub').textContent,
+            pos: window.__musicpick.state.playOffset })""")
+        check("재생 중 150%%가 즉시 반영 (게인 %.3f · 재생 계속)" % (live1["gain"] or -1),
+              live1["playing"] and abs(live1["gain"] - 1.5) < 0.03 and live1["pos"] > 0.5, live1)
+        check("라벨 150% · 재생 정보 '노래 150%'",
+              live1["label"] == "150%" and "노래 150%" in live1["sub"], live1)
+        page.evaluate("() => { const r = document.getElementById('musicRange'); r.value = '100'; r.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(300)
+        live2 = page.evaluate("() => ({ gain: window.__musicpick.mixVolume(), playing: !!window.__musicpick.state.playing })")
+        check("100%로 되돌리면 게인도 1.00 · 계속 재생", abs(live2["gain"] - 1) < 0.03 and live2["playing"], live2)
+        page.evaluate("() => window.__musicpick.stopMix()")
+        page.wait_for_timeout(150)
+
+        # 기기에 저장 → 다시 열어도 유지
+        page.evaluate("() => { const r = document.getElementById('musicRange'); r.value = '160'; r.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(250)
+        page.reload()
+        page.wait_for_selector("#hubCards")
+        page.click("#hubCards .hub-card[data-mode='warmup']")
+        page.wait_for_selector("#viewStudio:not([hidden])")
+        try:
+            page.wait_for_function("() => document.getElementById('trackName').textContent.length > 0", timeout=20000)
+        except Exception:
+            pass
+        page.wait_for_timeout(250)
+        pers = page.evaluate("""() => ({ v: window.__musicpick.state.musicVol,
+            label: document.getElementById('musicVal').textContent,
+            slider: document.getElementById('musicRange').value,
+            stored: JSON.parse(localStorage.getItem('musicpick:v1')).modes.warmup.musicVol })""")
+        check("다시 열어도 노래 볼륨 160% 그대로",
+              abs(pers["v"] - 1.6) < 1e-6 and pers["slider"] == "160" and pers["label"] == "160%" and
+              abs(pers["stored"] - 1.6) < 1e-6, pers)
+        check("노래 볼륨 조절 중 JS 오류 없음", not errors, errors[:3])
+
+        # 보고용 캡처 — 노래 볼륨 150% 상태의 '미리 듣기 & 저장' 구역
+        page.evaluate("() => { const r = document.getElementById('musicRange'); r.value = '150'; r.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(300)
+        page.evaluate("""() => { const s = document.getElementById('step3');
+            window.scrollTo(0, s.getBoundingClientRect().top + window.scrollY - 90); }""")
+        page.wait_for_timeout(1200)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-volume-local.png"))
+        check("노래 볼륨 캡처 저장 (music-pick-volume-local.png)",
+              os.path.exists(os.path.join(SHOTS, "music-pick-volume-local.png")))
+        page.evaluate("() => { const r = document.getElementById('musicRange'); r.value = '100'; r.dispatchEvent(new Event('input', {bubbles:true})); }")
+        page.wait_for_timeout(200)
 
         # ---------------------------------------------------------- 6. 저장 (MP3 · WAV)
         section("6. 저장 — MP3 기본 · 이름 변경 · WAV")

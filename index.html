@@ -478,7 +478,7 @@
 
     <div class="foot-bar">
       <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
-      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.13 🔄</span>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.14 🔄</span>
     </div>
   </div>
 </main>
@@ -634,6 +634,13 @@
         </div>
       </div>
       <div class="setting">
+        <div class="txt"><b>노래 볼륨</b><small>배경 음악 전체 크기 — 작은 노래는 120~180%로 키워요</small></div>
+        <div class="range-row" style="flex:0 0 46%">
+          <input type="range" id="musicRange" min="60" max="180" step="5" value="100" aria-label="노래 볼륨" data-testid="musicRange">
+          <span class="range-val" id="musicVal">100%</span>
+        </div>
+      </div>
+      <div class="setting">
         <div class="txt"><b>구령 때 노래 볼륨</b><small>구령이 또렷하게 들리도록 자동으로 줄여요</small></div>
         <div class="range-row" style="flex:0 0 46%">
           <input type="range" id="duckRange" min="0" max="80" step="2" value="28" aria-label="구령 때 노래 볼륨">
@@ -697,8 +704,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=13"></script>
-<script src="js/vendor/lame.min.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/core.js?v=14"></script>
+<script src="js/vendor/lame.min.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>

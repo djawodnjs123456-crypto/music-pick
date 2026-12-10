@@ -21,6 +21,7 @@
     tail: 3,
     fade: 3,
     duck: 0.28,
+    musicVol: 1,           // 노래 전체 볼륨 (0.6 ~ 1.8) — 작은 노래는 키우고 큰 노래는 줄임
     items: [],
     durations: {},
     timeline: null,
@@ -67,6 +68,7 @@
           tail: state.mode === m ? state.tail : undefined,
           fade: state.mode === m ? state.fade : undefined,
           duck: state.mode === m ? state.duck : undefined,
+          musicVol: state.mode === m ? state.musicVol : undefined,
           items: state.mode === m ? state.items : undefined
         };
         // 이전에 저장한 다른 모드 값 유지
@@ -496,6 +498,8 @@
     el.fadeVal.textContent = state.fade + '초';
     el.duckVal.textContent = Math.round(state.duck * 100) + '%';
     el.duckRange.value = String(Math.round(state.duck * 100));
+    el.musicVal.textContent = Math.round(state.musicVol * 100) + '%';
+    el.musicRange.value = String(Math.round(state.musicVol * 100 / 5) * 5);
     if (!state.track) {
       el.playerSub.textContent = '노래를 올리면 들을 수 있어요';
     } else if (!state.items.length) {
@@ -503,7 +507,7 @@
     } else if (tl && tl.overrun) {
       el.playerSub.textContent = '노래가 짧아 끝부분이 잘려요';
     } else {
-      el.playerSub.textContent = '구령 ' + state.items.length + '개 · 덕킹 ' + Math.round(state.duck * 100) + '%';
+      el.playerSub.textContent = mixTag();
     }
     el.saveBtn.disabled = !state.track || !state.items.length;
     el.stickyPlay.disabled = !state.track || !state.items.length;
@@ -1206,18 +1210,58 @@
     }
   }
 
+  /* 미리 듣기·저장 공통 표시: 구령/덕킹/노래 볼륨 */
+  function mixTag() {
+    var v = Math.round(state.musicVol * 100);
+    return '구령 ' + state.items.length + '개 · 덕킹 ' + Math.round(state.duck * 100) + '%' +
+      (v !== 100 ? ' · 노래 ' + v + '%' : '');
+  }
+
+  var SOFT_CLIP_KNEE = 0.85, SOFT_CLIP_TOP = 0.99;
+  var clipCurve = null;
+  function softClipCurve() {
+    if (clipCurve) return clipCurve;
+    var N = 4096, c = new Float32Array(N);
+    for (var i = 0; i < N; i++) {
+      var x = i / (N - 1) * 2 - 1;
+      var a = Math.abs(x), y;
+      if (a <= SOFT_CLIP_KNEE) y = a;
+      else y = SOFT_CLIP_KNEE + (SOFT_CLIP_TOP - SOFT_CLIP_KNEE) *
+        Math.tanh((a - SOFT_CLIP_KNEE) / (SOFT_CLIP_TOP - SOFT_CLIP_KNEE));
+      c[i] = x < 0 ? -y : y;
+    }
+    clipCurve = c;
+    return c;
+  }
+
   function buildGraph(ctx, tl, from, base, dest) {
     var nodes = { sources: [] };
+    var musicVol = C.clamp(Number(state.musicVol) || 1, 0.6, 1.8);
     var master = ctx.createGain();
     master.gain.value = 0.9;
+    /* 100% 넘게 키운 소리가 1.0을 넘어 찢어지지 않게 마지막에 리미터 */
     var limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -3;
-    limiter.knee.value = 0;
-    limiter.ratio.value = 20;
+    limiter.threshold.value = -1.5;
+    limiter.knee.value = 3;
+    limiter.ratio.value = 12;
     limiter.attack.value = 0.003;
-    limiter.release.value = 0.25;
+    limiter.release.value = 0.08;
     master.connect(limiter);
-    limiter.connect(dest);
+    /* 브라우저 리미터는 메이크업 게인 때문에 순간 피크가 1.0을 넘기는 경우가 있습니다.
+       (실측: 180% 큰 소리에서 1.24)
+       그래서 그 위에 한 번 더 안전장치를 둩니다 — 0.85까지는 그대로, 그 위만 부드럽게 눌러
+       0.99를 넘지 않게. 평소 크기는 건드리지 않아 소리가 달라지지 않습니다. */
+    var safe = ctx.createWaveShaper();
+    safe.curve = softClipCurve();
+    safe.oversample = 'none';
+    limiter.connect(safe);
+    safe.connect(dest);
+
+    /* 노래 '전체' 볼륨 — 덕킹(구령 때 줄이기)은 이 값에 비례해 함께 줄어듭니다.
+       미리 듣는 중에 이 노드의 gain만 바꾸면 재생을 끊지 않고 바로 반영됩니다. */
+    var volumeG = ctx.createGain();
+    volumeG.gain.value = musicVol;
+    volumeG.connect(master);
 
     /* 노래는 '노래 시작 위치'부터 재생합니다. 미리듣기·저장 모두 이 그래프 하나를 씁니다. */
     var songStart = Math.max(0, Number(tl.songStart) || 0);
@@ -1237,15 +1281,19 @@
     } else {
       fadeInG.gain.value = 1;
     }
-    music.connect(duckG); duckG.connect(fadeInG); fadeInG.connect(fadeG); fadeG.connect(master);
+    music.connect(duckG); duckG.connect(fadeInG); fadeInG.connect(fadeG); fadeG.connect(volumeG);
     var playDur = Math.max(0.01, tl.total - from);
     var offset = Math.min(songStart + from, Math.max(0, music.buffer.duration - 0.02));
     music.start(base, offset, Math.min(playDur, Math.max(0.01, music.buffer.duration - offset)));
     nodes.sources.push(music);
     nodes.master = master;
+    nodes.volume = volumeG;
     /* 테스트·확인용: 이 그래프가 원곡 어디서부터 도는지 */
     nodes.info = { songStart: songStart, offset: offset, playDur: playDur, from: from, total: tl.total,
-      fadeIn: songStart > 0.001, fadeInSec: FADE_IN };
+      fadeIn: songStart > 0.001, fadeInSec: FADE_IN, musicVol: musicVol, limiter: {
+        threshold: limiter.threshold.value, knee: limiter.knee.value, ratio: limiter.ratio.value,
+        attack: limiter.attack.value, release: limiter.release.value },
+      safety: { knee: SOFT_CLIP_KNEE, top: SOFT_CLIP_TOP } };
     if (window.__musicpick) window.__musicpick.lastGraph = nodes.info;
 
     tl.items.forEach(function (it) {
@@ -1291,7 +1339,7 @@
     var startAt = C.clamp(from, 0, Math.max(0, tl.total - 0.05));
     var t0 = ctx.currentTime + 0.12;
     var g = buildGraph(ctx, tl, startAt, t0, ctx.destination);
-    mixer = { sources: g.sources, startedAt: t0, from: startAt, raf: 0 };
+    mixer = { sources: g.sources, startedAt: t0, from: startAt, raf: 0, volume: g.volume };
     state.playing = true;
     state.playOffset = startAt;
     el.playBtn.textContent = '❚❚';
@@ -1308,10 +1356,18 @@
       el.seek.style.setProperty('--p', pct + '%');
       el.prevTime.textContent = C.fmtClock(pos);
       el.playerTime.textContent = C.fmtClock(pos) + ' / ' + C.fmtClock(total);
-      el.playerSub.textContent = '구령 ' + state.items.length + '개 · 덕킹 ' + Math.round(state.duck * 100) + '%';
+      el.playerSub.textContent = mixTag();
       if (pos >= total - 0.02) { stopMix(); updatePlayerLabels(); return; }
       mixer.raf = raf(loop);
     })();
+  }
+
+  /* 재생 중인 믹스에 노래 볼륨을 즉시 반영 (0.02초 시간상수로 살짝 부드럽게) */
+  function applyMusicVol() {
+    if (!mixer || !mixer.volume) return;
+    var ctx = ac();
+    try { mixer.volume.gain.setTargetAtTime(state.musicVol, ctx.currentTime, 0.02); }
+    catch (e) { mixer.volume.gain.value = state.musicVol; }
   }
 
   function toggleMix() {
@@ -1521,6 +1577,7 @@
     state.bpm = 120;
     state.start = 6;
     state.songStart = 0;
+    state.musicVol = 1;
     state.items = C.defaultTimeline(mode);
 
     var saved = saveSettings._cache && saveSettings._cache.modes && saveSettings._cache.modes[mode];
@@ -1531,6 +1588,7 @@
       if (saved.tail >= 0) state.tail = saved.tail;
       if (saved.fade >= 0) state.fade = saved.fade;
       if (saved.duck >= 0 && saved.duck <= 1) state.duck = saved.duck;
+      if (saved.musicVol >= 0.6 && saved.musicVol <= 1.8) state.musicVol = saved.musicVol;
       if (Array.isArray(saved.items) === false && saved.items) { /* noop */ }
       if (Array.isArray(saved.items) && saved.items.length) {
         var valid = saved.items.filter(function (it) { return it && C.cueById(mode, it.cueId); })
@@ -1814,7 +1872,19 @@
     el.duckRange.addEventListener('input', function () {
       state.duck = C.clamp(parseFloat(el.duckRange.value) / 100, 0, 1);
       el.duckVal.textContent = Math.round(state.duck * 100) + '%';
+      if (state.items.length) el.playerSub.textContent = mixTag();
       recompute(); saveSettings();
+    });
+
+    /* 노래 볼륨 — 재생 중이면 지금 소리에 바로, 아니면 다음 미리 듣기·저장에 적용 */
+    el.musicRange.addEventListener('input', function () {
+      state.musicVol = C.clamp(parseFloat(el.musicRange.value) / 100, 0.6, 1.8);
+      el.musicVal.textContent = Math.round(state.musicVol * 100) + '%';
+      applyMusicVol();
+      if (state.track && state.items.length && state.timeline && !state.timeline.overrun) {
+        el.playerSub.textContent = mixTag();
+      }
+      saveSettings();
     });
 
     /* 미리 듣기 */
@@ -1911,6 +1981,7 @@
       tailMinus: $('tailMinus'), tailPlus: $('tailPlus'), tailVal: $('tailVal'),
       fadeMinus: $('fadeMinus'), fadePlus: $('fadePlus'), fadeVal: $('fadeVal'),
       duckRange: $('duckRange'), duckVal: $('duckVal'),
+      musicRange: $('musicRange'), musicVal: $('musicVal'),
       playBtn: $('playBtn'), seek: $('seek'), prevTime: $('prevTime'), totalTime: $('totalTime'),
       playerTitle: $('playerTitle'), playerSub: $('playerSub'), playerTime: $('playerTime'),
       fileName: $('fileName'), fileExt: $('fileExt'), fileNote: $('fileNote'), fmtSeg: $('fmtSeg'), autoBpmBtn: $('autoBpmBtn'),
@@ -1945,6 +2016,8 @@
     renderMix: renderMix,
     recompute: recompute,
     save: save,
+    /* 재생 중 노래 볼륨이 실제로 반영됐는지 확인하는 창구 */
+    mixVolume: function () { return mixer && mixer.volume ? mixer.volume.gain.value : null; },
     waveInfo: function () {
       return waveDrag ? { precision: !!waveDrag.precision, from: waveDrag.viewFrom, to: waveDrag.viewTo,
         songStart: state.songStart } : null;
