@@ -2,7 +2,7 @@
  * 파일을 고치면 CACHE 버전을 올려 주세요. (예: musicpick-v2)
  * 구령 음성(audio/*.wav)까지 모두 미리 받아 두어 비행기 모드에서도 수업이 됩니다.
  */
-const CACHE = 'musicpick-v12';
+const CACHE = 'musicpick-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -11,9 +11,9 @@ const ASSETS = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './js/core.js?v=11',
-  './js/app.js?v=11',
-  './js/vendor/lame.min.js?v=11'
+  './js/core.js?v=13',
+  './js/app.js?v=13',
+  './js/vendor/lame.min.js?v=13'
 ];
 const BG_AUDIO = [
   './audio/count_1234.wav',
@@ -62,6 +62,7 @@ const BG_AUDIO = [
   './audio/rope_42.wav',
   './audio/rope_43.wav',
   './audio/start_rope.wav',
+  './audio/start_step.wav',
   './audio/start_warmup.wav',
   './audio/warm_01.wav',
   './audio/warm_02.wav',

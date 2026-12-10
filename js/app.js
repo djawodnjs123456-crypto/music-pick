@@ -186,7 +186,7 @@
 
   function displayLabel(cue) {
     if (!cue) return '?';
-    if (cue.kind === 'start') return '시작 멘트';
+    if (cue.kind === 'start') return cue.label + ' 멘트';
     if (cue.kind === 'end') return '마무리 멘트';
     return cue.label;
   }

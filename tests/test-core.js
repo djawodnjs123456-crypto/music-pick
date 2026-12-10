@@ -29,7 +29,7 @@
   ok('몸풀기 모드가 있음', !!W);
   ok('줄넘기 모드가 있음', !!R);
   eq('몸풀기 구령 19개 (16동작 + 구령 + 시작/마무리)', W.cues.length, 19);
-  eq('줄넘기 구령 46개 (43기술 + 구령 + 시작/마무리)', R.cues.length, 46);
+  eq('줄넘기 구령 47개 (43기술 + 구령 + 시작 2 + 마무리)', R.cues.length, 47);
   eq('몸풀기 동작 16개', W.cues.filter(function (c) { return !c.kind; }).length, 16);
   eq('줄넘기 기술 43개', R.cues.filter(function (c) { return !c.kind; }).length, 43);
 
@@ -71,9 +71,9 @@
   ok('모든 음성 파일은 audio/*.wav', allCues.every(function (c) { return /^audio\/[a-z0-9_]+\.wav$/.test(c.file); }));
   ok('모든 구령에 읽을 문장이 있음', allCues.every(function (c) { return c.say && c.say.trim().length > 0; }));
   ok('모든 구령에 이름이 있음', allCues.every(function (c) { return c.label && c.label.trim().length > 0; }));
-  ok('시작·마무리 구령이 각각 하나', ['warmup', 'rope'].every(function (m) {
+  ok('시작 구령: 몸풀기 1개 · 줄넘기 2개(시작·스텝 시작) · 마무리는 각각 1개', ['warmup', 'rope'].every(function (m) {
     var cs = C.getMode(m).cues;
-    return cs.filter(function (c) { return c.kind === 'start'; }).length === 1 &&
+    return cs.filter(function (c) { return c.kind === 'start'; }).length === (m === 'rope' ? 2 : 1) &&
       cs.filter(function (c) { return c.kind === 'end'; }).length === 1;
   }));
 
@@ -149,6 +149,16 @@
   eq('2중뛰기는 "이중 뛰기"로 읽음', C.cueById('rope', 'r19').say, '이중 뛰기');
   eq('시작 멘트(몸풀기)', C.cueById('warmup', 'w_start').say, '음악 몸풀기를 시작하겠습니다');
   eq('시작 멘트(줄넘기)', C.cueById('rope', 'r_start').say, '음악 줄넘기를 시작하겠습니다');
+  eq('스텝 시작 멘트(줄넘기)', C.cueById('rope', 'r_step_start').say, '스텝 트레이닝을 시작하겠습니다');
+  eq('스텝 시작 버튼 이름', C.cueById('rope', 'r_step_start').label, '스텝 시작');
+  eq('스텝 시작 음성 파일', C.cueById('rope', 'r_step_start').file, 'audio/start_step.wav');
+  ok('스텝 시작은 시작 그룹·시작 종류', C.cueById('rope', 'r_step_start').group === 'start' &&
+    C.cueById('rope', 'r_step_start').kind === 'start');
+  eq('시작 그룹 순서: 시작 · 스텝 시작 · 마무리',
+    C.cuesInGroup('rope', 'start').map(function (c) { return c.id; }), ['r_start', 'r_step_start', 'r_end']);
+  ok('스텝 시작은 기본 순서에 자동으로 안 들어감', C.defaultTimeline('rope').every(function (it) {
+    return it.cueId !== 'r_step_start';
+  }));
   eq('마무리 멘트', C.cueById('rope', 'r_end').say, '수고하셨습니다!');
   eq('몸풀기 순서 5번은 허리돌려주기', C.cueById('warmup', 'w05').label, '허리돌려주기');
 

@@ -66,6 +66,7 @@
   var ROPE_CUES = [
     countCue('r_count'),
     { id: 'r_start', label: '시작', say: '음악 줄넘기를 시작하겠습니다', file: 'audio/start_rope.wav', group: 'start', kind: 'start' },
+    { id: 'r_step_start', label: '스텝 시작', say: '스텝 트레이닝을 시작하겠습니다', file: 'audio/start_step.wav', group: 'start', kind: 'start' },
 
     { id: 'r01', label: '모아뛰기', say: '모아뛰기', file: 'audio/rope_01.wav', group: 'b' },
     { id: 'r02', label: '앞뒤이동뛰기', say: '앞뒤이동뛰기', file: 'audio/rope_02.wav', group: 'b' },

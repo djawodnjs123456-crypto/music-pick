@@ -244,7 +244,7 @@ def main():
             return { badge: m ? m[1] : '', cache: c ? c[1] : '' };
         }""")
         check("홈 아래 패치 배지가 sw.js 캐시 버전과 같음 (1.0.%s / v%s)" % (ver["badge"], ver["cache"]),
-              ver["badge"] == ver["cache"] and ver["cache"] == "11", ver)
+              ver["badge"] == ver["cache"] and ver["cache"] == "13", ver)
 
         man = page.evaluate("""async () => {
             const m = await (await fetch('manifest.webmanifest')).json();
@@ -300,7 +300,7 @@ def main():
                 text: b ? b.textContent.trim() : ''
             };
         }""")
-        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.11" in fits["text"], fits)
+        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.13" in fits["text"], fits)
         check("홈: 배지가 오른쪽 정렬", fits["rightAligned"], fits)
         check("홈: 390×844에서 스크롤 없이 카드·배지 모두 보임", fits["noScroll"], fits)
         check("홈: '이렇게 만들어져요' 설명 카드·상단 배지 없음", not fits["how"] and not fits["eyebrow"], fits)
@@ -1290,6 +1290,83 @@ def main():
         check("초급 18개 모두 담기 → 20개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 20,
               page.eval_on_selector_all("#timeline .item", "e => e.length"))
         check("'모아뛰기' 첫 초급 구령 담김", "모아뛰기" in item_labels(page), item_labels(page)[:4])
+
+        # ---------------------------------------------------------- 6a. '스텝 시작' 구령 (v13)
+        section("6a. 음악 줄넘기 '스텝 시작' 구령 (v13)")
+        open_group(page, "start")
+        chips = page.eval_on_selector_all(
+            "#cuePalette .chip", "els => els.map(e => [e.dataset.cue, e.querySelector('span').textContent.trim()])")
+        check("시작 탭에 시작 · 스텝 시작 · 마무리 3개", [c[0] for c in chips] == ["r_start", "r_step_start", "r_end"], chips)
+        check("칩 이름: 시작 / 스텝 시작 / 마무리",
+              [c[1] for c in chips] == ["시작", "스텝 시작", "마무리"], chips)
+        check("'스텝 시작' 칩은 시작 색(kind-start)",
+              "kind-start" in (page.get_attribute("#cuePalette .chip[data-cue='r_step_start']", "class") or ""))
+        check("'스텝 시작' 칩 설명(툴팁)은 읽을 문장",
+              page.get_attribute("#cuePalette .chip[data-cue='r_step_start']", "title") == "스텝 트레이닝을 시작하겠습니다",
+              page.get_attribute("#cuePalette .chip[data-cue='r_step_start']", "title"))
+
+        page.click("#clearList")
+        page.wait_for_timeout(200)
+        add_cue(page, "r_step_start")
+        check("'스텝 시작' 누르면 타임라인 1개", page.eval_on_selector_all("#timeline .item", "e => e.length") == 1,
+              item_labels(page))
+        check("카드 이름 '스텝 시작 멘트'", item_labels(page)[0] == "스텝 시작 멘트", item_labels(page))
+        check("담은 안내도 '스텝 시작'", "스텝 시작" in page.inner_text("#toast"), page.inner_text("#toast"))
+        check("기본 8박 · 첫 시각 0:06.0", page.eval_on_selector(
+            "#timeline .item:nth-child(1) .beats .on", "e => e.textContent") == "8" and item_times(page)[0] == "0:06.0",
+              (page.eval_on_selector("#timeline .item:nth-child(1) .beats", "e => e.textContent"), item_times(page)))
+        check("시작·마무리 카드에는 📣 구령 버튼 없음",
+              page.eval_on_selector_all("#timeline .item .count-pill", "e => e.length") == 0)
+
+        page.wait_for_function("() => window.__musicpick.state.durations.r_step_start > 0", timeout=30000)
+        step_audio = page.evaluate("""async () => {
+            const b = await (await fetch('audio/start_step.wav')).arrayBuffer();
+            const ac = new (window.AudioContext || window.webkitAudioContext)();
+            const buf = await ac.decodeAudioData(b.slice(0));
+            const ch = buf.getChannelData(0);
+            let peak = 0, sum = 0; const stride = 8;
+            for (let i = 0; i < ch.length; i += stride) { const v = Math.abs(ch[i]); if (v > peak) peak = v; sum += v * v; }
+            const rms = Math.sqrt(sum / Math.ceil(ch.length / stride));
+            const head = Math.abs(ch[Math.floor(buf.sampleRate * 0.02)]);
+            const dur = window.__musicpick.state.durations.r_step_start;
+            await ac.close();
+            return { sec: buf.duration, appSec: dur, rate: buf.sampleRate, peak, rms, head };
+        }""")
+        check("앱이 '스텝 시작' 음성을 읽음 (%.2f초)" % step_audio["appSec"],
+              abs(step_audio["appSec"] - step_audio["sec"]) <= 0.01, step_audio)
+        check("음성 길이 1.8초대 (원본 22050Hz는 2번 검사에서 확인)", 1.6 <= step_audio["sec"] <= 2.2, step_audio)
+        check("실제로 소리가 남 (피크 %.2f · RMS %.3f)" % (step_audio["peak"], step_audio["rms"]),
+              step_audio["peak"] > 0.8 and step_audio["rms"] > 0.1, step_audio)
+        check("앞 무음 없이 바로 시작", step_audio["head"] > 0.002, step_audio["head"])
+
+        # '시작' 과 '스텝 시작' 을 나란히 담으면 각자 다른 소리로
+        add_cue(page, "r_start")
+        both = page.evaluate("""() => ({
+            items: window.__musicpick.state.items.map(i => i.cueId),
+            labels: [...document.querySelectorAll('#timeline .item strong')].map(e => e.textContent),
+            a: window.__musicpick.state.durations.r_start,
+            b: window.__musicpick.state.durations.r_step_start,
+            times: [...document.querySelectorAll('#timeline .item .time')].map(e => e.textContent)
+        })""")
+        check("두 시작 멘트가 구분됨 (스텝 시작 멘트 / 시작 멘트)",
+              both["labels"] == ["스텝 시작 멘트", "시작 멘트"], both["labels"])
+        check("서로 다른 음성 파일 (%.2f초 / %.2f초)" % (both["b"], both["a"]),
+              abs(both["a"] - 1.889) <= 0.02 and abs(both["b"] - 1.844) <= 0.02, both)
+        check("두 번째 시각이 첫 음성만큼 밀림 (%s)" % both["times"], both["times"][1] != both["times"][0], both["times"])
+        for w in (360, 390):
+            page.set_viewport_size({"width": w, "height": 780 if w == 360 else 844})
+            page.wait_for_timeout(250)
+            check("%dpx 시작 탭 칩이 카드 안에 다 들어감" % w, no_h_overflow(page) and page.evaluate(
+                "() => { const p = document.getElementById('cuePalette'); return p.scrollWidth <= p.clientWidth + 1; }"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(250)
+
+        # 화면 캡처 — 시작 탭의 '스텝 시작' 칩 + 타임라인의 '스텝 시작 멘트' 카드
+        page.evaluate("() => document.getElementById('step2').scrollIntoView({block:'start'})")
+        page.wait_for_timeout(2800)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-step-start.png"))
+        check("스텝 시작 캡처 저장", os.path.exists(os.path.join(SHOTS, "music-pick-step-start.png")))
+
         page.click("#backBtn")
         page.wait_for_timeout(200)
         check("스튜디오 JS 오류 없음", not errors, errors[:3])
@@ -1432,7 +1509,7 @@ def main():
             print("  ✗ " + name + "  << " + str(detail))
     print("\n스크린샷:")
     for f in ("music-pick-home.png", "music-pick-studio.png", "music-pick-card-cue.png",
-              "music-pick-song-start.png", "music-pick-precision.png",
+              "music-pick-song-start.png", "music-pick-precision.png", "music-pick-step-start.png",
               "music-pick-desktop-home.png", "music-pick-desktop-studio.png", "music-pick-install.png"):
         pth = os.path.join(SHOTS, f)
         if os.path.exists(pth):
