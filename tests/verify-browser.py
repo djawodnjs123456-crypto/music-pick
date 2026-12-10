@@ -1284,11 +1284,36 @@ def main():
             s.musicVol = 1;   const real100 = stats(await M.renderMix(), 0.5, s.timeline.total - 0.2);
             s.musicVol = 1.8; const real180 = stats(await M.renderMix(), 0.5, s.timeline.total - 0.2);
 
+            /* 4) 덕킹 구간도 노래 볼륨에 비례하는지 (musicVol × duckRatio) */
+            function lb(ch) {
+                const sig = Float32Array.from(ch), a = 1 - Math.exp(-2 * Math.PI * 150 / SR);
+                for (let p = 0; p < 4; p++) { let y = 0; for (let i = 0; i < sig.length; i++) { y += a * (sig[i] - y); sig[i] = y; } }
+                return sig;
+            }
+            function rmsAt(sig, a, b) {
+                const i0 = Math.floor(a * SR), i1 = Math.min(sig.length, Math.floor(b * SR));
+                let sum = 0, n = 0;
+                for (let i = i0; i < i1; i += 2) { sum += sig[i] * sig[i]; n++; }
+                return Math.sqrt(sum / Math.max(1, n));
+            }
+            const cue = s.timeline.cueWindows[0];
+            const w0 = cue.start + 0.35, w1 = cue.end - 0.15;
+            s.duck = 0.28; s.musicVol = 1;
+            const duckW100 = rmsAt(lb((await M.renderMix())[0]), w0, w1);
+            s.musicVol = 1.5;
+            const duckW150 = rmsAt(lb((await M.renderMix())[0]), w0, w1);
+            s.duck = 0;                                 // 목소리만 남김 → 누설량
+            const leakW = rmsAt(lb((await M.renderMix())[0]), w0, w1);
+            const duckM100 = Math.sqrt(Math.max(0, duckW100 * duckW100 - leakW * leakW));
+            const duckM150 = Math.sqrt(Math.max(0, duckW150 * duckW150 - leakW * leakW));
+            const duck = { w100: duckW100, w150: duckW150, leak: leakW, m100: duckM100, m150: duckM150,
+                           ratio: duckM150 / Math.max(1e-9, duckM100), cue: [cue.start, cue.end] };
+
             s.track = saved.track; s.items = saved.items; s.bpm = saved.bpm; s.start = saved.start;
             s.tail = saved.tail; s.fade = saved.fade; s.duck = saved.duck; s.songStart = saved.songStart;
             s.musicVol = saved.musicVol;
             M.recompute();
-            return { q100, q150, q180, loud100, loud180, real100, real180 };
+            return { q100, q150, q180, loud100, loud180, real100, real180, duck };
         }""")
         r15 = vol["q150"]["rms"] / vol["q100"]["rms"]
         r18 = vol["q180"]["rms"] / vol["q100"]["rms"]
@@ -1305,6 +1330,9 @@ def main():
         check("실제 노래 180%%도 클리핑 0건 (RMS %.3f → %.3f)" % (vol["real100"]["rms"], vol["real180"]["rms"]),
               vol["real180"]["clipped"] == 0 and vol["real180"]["peak"] < 0.999 and
               vol["real180"]["rms"] > vol["real100"]["rms"] * 1.2, vol)
+        dk = vol["duck"]
+        check("구령 때 줄어든 노래도 150%%에서 1.5배 (%.4f → %.4f, %.2f배)" % (dk["m100"], dk["m150"], dk["ratio"]),
+              1.42 <= dk["ratio"] <= 1.58, dk)
         graph = page.evaluate("""async () => {
             const M = window.__musicpick;
             M.state.musicVol = 1.5;
