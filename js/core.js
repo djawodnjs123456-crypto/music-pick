@@ -143,37 +143,16 @@
     { id: 'p15', label: '헙! (기합)', say: '헙! 기합', file: 'audio/poomsae_15.mp3', group: 'poomsae' }
   ];
 
-  /* ⚡ 스텝트레이닝 효과음 29개 — 짧은 타격음 → 연출 → 모음 → BGM 순 */
+  /* ⚡ 스텝트레이닝 효과음 7개 — 바람 → 무릎 빡 → 발차기 → 손날 → 슉 피하기 → 주먹 → 킥
+     (v16: 앞 무음 트림 · 발차기는 한 번만 나오게 첫 번째 소리만 남김) */
   var STEP_CUES = [
     { id: 's01', label: '바람', say: '바람', file: 'audio/step_01.mp3', group: 'step' },
     { id: 's02', label: '무릎 빡', say: '무릎 빡', file: 'audio/step_02.mp3', group: 'step' },
-    { id: 's03', label: '발차기 (짧음)', say: '발차기 짧은 효과음', file: 'audio/step_03.mp3', group: 'step' },
+    { id: 's03', label: '발차기', say: '발차기', file: 'audio/step_03.mp3', group: 'step' },
     { id: 's04', label: '손날', say: '손날', file: 'audio/step_04.mp3', group: 'step' },
-    { id: 's05', label: '주먹', say: '주먹', file: 'audio/step_05.mp3', group: 'step' },
-    { id: 's06', label: '찍기', say: '찍기', file: 'audio/step_06.mp3', group: 'step' },
-    { id: 's07', label: '슉 피하기', say: '슉 피하기', file: 'audio/step_07.mp3', group: 'step' },
-    { id: 's08', label: '효과음 A (0.4초)', say: '효과음 A 0.4초', file: 'audio/step_08.mp3', group: 'step' },
-    { id: 's09', label: '효과음 B (1.1초)', say: '효과음 B 1.1초', file: 'audio/step_09.mp3', group: 'step' },
-    { id: 's10', label: '효과음 C (1.3초)', say: '효과음 C 1.3초', file: 'audio/step_10.mp3', group: 'step' },
-    { id: 's11', label: '효과음 D (0.5초)', say: '효과음 D 0.5초', file: 'audio/step_11.mp3', group: 'step' },
-    { id: 's12', label: '기모으기', say: '기모으기', file: 'audio/step_12.mp3', group: 'step' },
-    { id: 's13', label: "3, 2, 1 TIME'S UP", say: '3, 2, 1 타임즈 업', file: 'audio/step_13.mp3', group: 'step' },
-    { id: 's14', label: 'Round 1 Fight', say: '라운드 원 파이트', file: 'audio/step_14.mp3', group: 'step' },
-    { id: 's15', label: '미션클리어', say: '미션 클리어', file: 'audio/step_15.mp3', group: 'step' },
-    { id: 's16', label: '발차기 모음', say: '발차기 효과음 모음', file: 'audio/step_16.mp3', group: 'step' },
-    { id: 's17', label: '뺨 때리는 소리', say: '뺨 때리는 소리', file: 'audio/step_17.mp3', group: 'step' },
-    { id: 's18', label: '펀치·주먹 타격음', say: '펀치 주먹 타격음', file: 'audio/step_18.mp3', group: 'step' },
-    { id: 's19', label: '칼싸움·결투 타격음', say: '칼싸움 결투 타격음', file: 'audio/step_19.mp3', group: 'step' },
-    { id: 's20', label: '폭발음', say: '폭발음', file: 'audio/step_20.mp3', group: 'step' },
-    { id: 's21', label: '슉 지나가기', say: '슉 지나가는 효과음', file: 'audio/step_21.mp3', group: 'step' },
-    { id: 's22', label: '포트리스2 블루 밸리맵', say: '포트리스2 블루 밸리맵', file: 'audio/step_22.mp3', group: 'step' },
-    { id: 's23', label: '소닉3 엔젤 아일랜드', say: '소닉3 엔젤 아일랜드', file: 'audio/step_23.mp3', group: 'step' },
-    { id: 's24', label: '원더보이 BGM', say: '원더보이 배경음악', file: 'audio/step_24.mp3', group: 'step' },
-    { id: 's25', label: 'Bruno Mars - Runaway Baby', say: '브루노 마스 런어웨이 베이비', file: 'audio/step_25.mp3', group: 'step' },
-    { id: 's26', label: 'NCT DREAM - Candy', say: '엔시티 드림 캔디', file: 'audio/step_26.mp3', group: 'step' },
-    { id: 's27', label: 'K-POP 믹스셋', say: '케이팝 믹스셋', file: 'audio/step_27.mp3', group: 'step' },
-    { id: 's28', label: '모기 소리', say: '모기 소리', file: 'audio/step_28.mp3', group: 'step' },
-    { id: 's29', label: '한걸음 술래잡기', say: '한걸음 술래잡기', file: 'audio/step_29.mp3', group: 'step' }
+    { id: 's05', label: '슉 피하기', say: '슉 피하기', file: 'audio/step_05.mp3', group: 'step' },
+    { id: 's06', label: '주먹', say: '주먹', file: 'audio/step_06.mp3', group: 'step' },
+    { id: 's07', label: '킥', say: '킥', file: 'audio/step_07.mp3', group: 'step' }
   ];
 
   var MODES = {

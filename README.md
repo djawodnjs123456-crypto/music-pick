@@ -4,6 +4,7 @@
 
 - 🧘 **음악 몸풀기** — 스트레칭 16동작 + 시작/마무리 구령
 - 🪢 **음악 줄넘기** — 줄넘기 43종목(초급 18·중급 9·상급 16) + 시작/마무리 구령
+- 🥋 **스텝트레이닝 & 음악품새** — 음악품새 효과음 15개 + 스텝트레이닝 효과음 7개(바람·무릎 빡·발차기·손날·슉 피하기·주먹·킥)를 박자에 맞춰 직접 담기 (앞 무음 없이 바로 재생)
 - 📣 **구령 (3, 2, 1 GO!)** — 동작 카드마다 `📣 구령` 버튼. 켜면 이름 뒤에 이어서 4박자 카운트인
 - ✂️ **노래 시작 위치(후렴부터)** — 파형을 밀어 시작 지점을 정하고, 0.35초 페이드인으로 자연스럽게 시작
 - 🎧 노래는 **기기 안에서만** 처리됩니다. 서버로 올리지 않습니다.
@@ -42,19 +43,20 @@ music-pick/
 ├─ index.html            앱 화면 (홈 + 스튜디오 3단계)
 ├─ install.html          기종별 설치 안내
 ├─ manifest.webmanifest  PWA 매니페스트
-├─ sw.js                 서비스 워커 (구령 음성까지 미리 캐시 · musicpick-v9)
+├─ sw.js                 서비스 워커 (구령 음성까지 미리 캐시 · musicpick-v16)
 ├─ icon.svg / icon-192.png / icon-512.png
 ├─ js/
 │  ├─ core.js            순수 계산: 카탈로그·타임라인·덕킹 엔벨로프·BPM 감지·WAV
 │  ├─ app.js             화면·오디오 그래프·미리 듣기·오프라인 렌더·MP3 인코딩
 │  └─ vendor/lame.min.js MP3 인코더 (lamejs 1.2.1, CDN 없이 로컬)
-├─ audio/                구령 음성 63개 (22050Hz 모노 16bit WAV)
+├─ audio/                구령 음성 63개 (WAV) + 음악품새·스텝트레이닝 효과음 22개 (MP3, 앞뒤 무음 정리)
 └─ tests/
    ├─ make-audio.py      구령 음성 생성(edge-tts + ffmpeg)
    ├─ test-core.js       단위 테스트 (브라우저/Node 공용)
    ├─ index.html         단위 테스트 페이지
    ├─ audio-manifest.json 생성된 음성 길이·시작 오프셋 기록
    ├─ verify-browser.py  Playwright 검증 211개 (390·360·1280 화면, 실제 렌더 분석)
+   ├─ verify-v16.py      v16 검증 (스텝 효과음 7종·22개 디코딩·앞 무음·발차기 1회, 로컬/--live)
    └─ run-unit.py        node가 없을 때 단위 테스트만 브라우저로 돌리는 도우미
 ```
 
@@ -68,6 +70,8 @@ music-pick/
 
 ```bash
 python3 tests/verify-browser.py     # 단위 + 브라우저 163 검증, 스크린샷 생성
+python3 tests/verify-v16.py         # v16: 스텝트레이닝 효과음 7종·앞 무음 정리 (로컬)
+python3 tests/verify-v16.py --live  # v16: 라이브 확인
 ```
 
 검증 항목: 카탈로그/타임라인/덕킹/페이드/파일이름/WAV 단위 테스트, 구령 음성 63개 파일, lamejs 로컬 로드,
