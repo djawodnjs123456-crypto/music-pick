@@ -148,9 +148,10 @@ def main():
             html = page.evaluate("async () => await (await fetch('%s/index.html?x=' + Date.now())).text()" % BASE)
             sw_txt = page.evaluate("async () => await (await fetch('%s/sw.js?x=' + Date.now())).text()" % BASE)
             check("라이브 index.html 에 Patch 1.0.15", "Patch 1.0.15" in html)
-            check("라이브 sw.js CACHE = musicpick-v15", "musicpick-v15" in sw_txt)
-            check("라이브 sw.js BG_AUDIO에 poomsae/step 없음",
-                  "poomsae_" not in sw_txt and "step_" not in sw_txt)
+            check("라이브 sw.js CACHE = musicpick-v15", "const CACHE = 'musicpick-v15'" in sw_txt)
+            bg = sw_txt[sw_txt.find("const BG_AUDIO"):sw_txt.find("const BG_AUDIO") + sw_txt[sw_txt.find("const BG_AUDIO"):].find("];") + 2] if "const BG_AUDIO" in sw_txt else ""
+            check("라이브 sw.js BG_AUDIO 프리캐시에 poomsae/step 없음",
+                  bool(bg) and "poomsae_" not in bg and "step_" not in bg and "audio/end.wav" in bg, bg[:200])
 
         # ---------------------------------------------------------- 2. 모바일 홈
         section("2. 모바일 홈 (390×844) — 3카드 배치")
