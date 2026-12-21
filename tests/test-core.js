@@ -447,7 +447,7 @@
   eq('이상한 구간은 0으로', Array.from(C.peaksRange(mapBuf, 2, 3, 5)), [0, 0, 0, 0, 0]);
   near('범위를 넘는 시작도 곡 안으로', C.peaksRange(mapBuf, -5, 0.5, 4)[0], 0.2, 0.2);
 
-  /* ---------------------------------------------------------- 스텝트레이닝 & 음악품새 (v15 → v16) */
+  /* ---------------------------------------------------------- 스텝트레이닝 & 음악품새 (v15 → v16 → v17) */
   section('스텝트레이닝 & 음악품새 모드');
   var S = C.getMode('step');
   ok('스텝 모드가 있음', !!S);
@@ -456,17 +456,17 @@
   eq('기본 탭은 음악품새', S && S.defaultGroup, 'poomsae');
   eq('음악품새 효과음 15개', C.cuesInGroup('step', 'poomsae').length, 15);
   eq('스텝트레이닝 효과음 7개', C.cuesInGroup('step', 'step').length, 7);
-  eq('효과음 전체 22개', S ? S.cues.length : 0, 22);
+  eq('효과음 22개 + 바로 쓰는 3, 2, 1 GO! 1개 = 23개', S ? S.cues.length : 0, 23);
   eq('스텝트레이닝 7개 순서와 이름', C.cuesInGroup('step', 'step').map(function (c) { return c.label; }),
     ['바람', '무릎 빡', '발차기', '손날', '슉 피하기', '주먹', '킥']);
   eq('스텝트레이닝 7개 파일', C.cuesInGroup('step', 'step').map(function (c) { return c.file; }),
     ['audio/step_01.mp3', 'audio/step_02.mp3', 'audio/step_03.mp3', 'audio/step_04.mp3', 'audio/step_05.mp3', 'audio/step_06.mp3', 'audio/step_07.mp3']);
   eq('자동 타임라인은 빈 목록 (직접 담기)', C.defaultTimeline('step').length, 0);
   eq('카드별 원투쓰리포 구령 없음', C.countCueId('step'), '');
-  eq('바로 쓰는 구령(핀) 없음', C.pinnedCues('step').length, 0);
-  ok('효과음 파일은 모두 audio/poomsae_XX.mp3 · step_XX.mp3', S && S.cues.every(function (c) {
+  var stepFx = C.cuesInGroup('step', 'poomsae').concat(C.cuesInGroup('step', 'step'));
+  ok('효과음 22개 파일은 모두 audio/poomsae_XX.mp3 · step_XX.mp3', stepFx.length === 22 && stepFx.every(function (c) {
     return /^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file);
-  }), S && S.cues.filter(function (c) { return !/^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file); }).map(function (c) { return c.file; }));
+  }), stepFx.filter(function (c) { return !/^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file); }).map(function (c) { return c.file; }));
   var stepIds = {};
   ok('효과음 id는 모두 고유', S && S.cues.every(function (c) { return !stepIds[c.id] && (stepIds[c.id] = 1); }));
   var stepFiles = {};
@@ -485,6 +485,39 @@
   });
   near('박자 칸보다 긴 효과음도 끝까지 총 길이에 포함', longFx.total, 4.8 + 3 + 6);
   near('뒤 카드 시작은 박자 칸대로', longFx.items[1].start, 4);
+
+  /* 📣 v17: 스텝트레이닝 & 음악품새 — 탭과 무관하게 늘 보이는 3, 2, 1 GO! */
+  section('스텝트레이닝 & 음악품새 — 바로 쓰는 3, 2, 1 GO! (v17)');
+  var stPin = C.pinnedCues('step');
+  ok('스텝 모드 바로 쓰는 구령 줄에 3, 2, 1 GO! 1개', stPin.length === 1 && stPin[0].id === 'st_count', stPin);
+  ok('스텝 구령 이름', !!stPin[0] && stPin[0].label === '구령 (3, 2, 1 GO!)', stPin[0]);
+  ok('스텝 구령 읽기', !!stPin[0] && stPin[0].say === '3, 2, 1 GO!', stPin[0]);
+  ok('스텝 구령 음성은 count_1234.wav', !!stPin[0] && stPin[0].file === 'audio/count_1234.wav', stPin[0]);
+  ok('스텝 구령은 구령 종류', !!stPin[0] && stPin[0].kind === 'cue', stPin[0]);
+  eq('스텝 구령 기본 4박', stPin[0] && stPin[0].beats, 4);
+  ok('스텝 구령은 탭 그룹에 넣지 않음 (음악품새·스텝트레이닝 양쪽에서 위에 늘 보임)',
+    !!stPin[0] && stPin[0].group === 'quick' && S.groups.every(function (g) { return g.id !== stPin[0].group; }), stPin[0]);
+  ok('스텝 구령은 효과음 두 묶음에 섞이지 않음',
+    C.cuesInGroup('step', 'poomsae').every(function (c) { return c.id !== 'st_count'; }) &&
+    C.cuesInGroup('step', 'step').every(function (c) { return c.id !== 'st_count'; }));
+  ok('스텝 구령은 기본 순서에 자동으로 안 들어감', C.defaultTimeline('step').every(function (it) {
+    return it.cueId !== 'st_count';
+  }));
+  ok('스텝 구령은 카드별 구령 음성이 아님 (원투쓰리포 토글 없음)',
+    !!stPin[0] && stPin[0].countInVoice !== true && C.countCueId('step') === '');
+  ok('몸풀기·줄넘기 카운트인은 그대로 카드별 구령 음성',
+    C.cueById('warmup', 'w_count').countInVoice === true && C.cueById('rope', 'r_count').countInVoice === true);
+
+  var stTl = C.computeTimeline({
+    bpm: 120, start: 6, items: [{ cueId: 'st_count', beats: 4 }, { cueId: 's03', beats: 8 }],
+    cueDur: { st_count: 1.8076, s03: 0.48 }, countCueId: C.countCueId('step'), tail: 3, fade: 3, audioDur: 0
+  });
+  near('스텝 구령은 시작 시간(6초)에 나옴', stTl.items[0].start, 6);
+  near('스텝 구령 소리 길이 반영', stTl.items[0].voiceEnd, 6 + 1.8076);
+  near('다음 효과음은 4박(2초) 뒤', stTl.items[1].start, 8);
+  ok('스텝 구령 카드에는 카드별 countIn 없음', stTl.items[0].countAt === undefined);
+  near('스텝 구령도 덕킹 창에 들어감', stTl.cueWindows[0].start, 6);
+  near('스텝 구령 덕킹 창 끝 = 소리 끝 + 0.06초', stTl.cueWindows[0].end, 6 + 1.8076 + 0.06, 0.02);
 
   /* ---------------------------------------------------------- 결과 */
   var passed = results.filter(function (r) { return r.section || r.pass; }).length;

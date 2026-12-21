@@ -42,9 +42,18 @@
   /* 📣 구령 카운트인 — '원 투 쓰리 포!' 한 번에 세는 소리.
      탭 그룹에 넣지 않고 탭 위 '바로 쓰는 구령' 줄에 늘 보이게 둡니다.
      (모드를 오가도 한 번에 눌러 담을 수 있고, 탭 줄이 길어져 밀리지 않습니다.)
-     담을 때 기본 4박(한 마디)이라 다음 동작이 바로 이어집니다. */
+     담을 때 기본 4박(한 마디)이라 다음 동작이 바로 이어집니다.
+     countInVoice: 카드별 📣 구령 토글에 쓰는 '원! 투! 쓰리! 포!' 음성이라는 표시.
+     (스텝트레이닝 & 음악품새의 바로 쓰는 3, 2, 1 GO! 는 이 토글 없이 버튼만 씁니다) */
   function countCue(id) {
     return { id: id, label: '구령 (3, 2, 1 GO!)', say: '3, 2, 1 GO!',
+      file: 'audio/count_1234.wav', group: 'quick', kind: 'cue', beats: 4, pin: true, countInVoice: true };
+  }
+
+  /* 📣 스텝트레이닝 & 음악품새 — 탭 위 '바로 쓰는 구령' 줄에 늘 붙어 있는 3, 2, 1 GO!
+     음악품새 탭·스텝트레이닝 탭 어느 쪽에서도 바로 눌러 타임라인에 담습니다. */
+  function stepCountCue() {
+    return { id: 'st_count', label: '구령 (3, 2, 1 GO!)', say: '3, 2, 1 GO!',
       file: 'audio/count_1234.wav', group: 'quick', kind: 'cue', beats: 4, pin: true };
   }
 
@@ -155,6 +164,8 @@
     { id: 's07', label: '킥', say: '킥', file: 'audio/step_07.mp3', group: 'step' }
   ];
 
+  var STEP_COUNT_CUE = stepCountCue();
+
   var MODES = {
     warmup: {
       id: 'warmup',
@@ -185,7 +196,7 @@
       fileBase: '스텝트레이닝음악품새',
       groups: GROUPS_STEP,
       defaultGroup: 'poomsae',
-      cues: POOMSAE_CUES.concat(STEP_CUES)
+      cues: [STEP_COUNT_CUE].concat(POOMSAE_CUES, STEP_CUES)
     }
   };
 
@@ -205,11 +216,12 @@
     return null;
   }
 
-  /* 이 모드에서 카드별 구령으로 쓰는 음성 (w_count / r_count) */
+  /* 이 모드에서 카드별 구령으로 쓰는 음성 (w_count / r_count)
+     스텝트레이닝 & 음악품새의 바로 쓰는 3, 2, 1 GO!(st_count)는 카드별 토글이 없으므로 '' */
   function countCueId(mode) {
     var m = MODES[mode];
     if (!m) return '';
-    for (var i = 0; i < m.cues.length; i++) if (m.cues[i].pin === true) return m.cues[i].id;
+    for (var i = 0; i < m.cues.length; i++) if (m.cues[i].countInVoice === true) return m.cues[i].id;
     return '';
   }
 

@@ -4,7 +4,7 @@
  * 음악품새·스텝트레이닝 효과음(audio/poomsae_*.mp3, audio/step_*.mp3) 22개는 모두 가볍지만
  * 필요한 것만 누를 때 받도록 BG_AUDIO에 넣지 않고 일반 fetch 런타임 캐시로 받습니다.
  */
-const CACHE = 'musicpick-v16';
+const CACHE = 'musicpick-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -13,9 +13,9 @@ const ASSETS = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './js/core.js?v=16',
-  './js/app.js?v=16',
-  './js/vendor/lame.min.js?v=16'
+  './js/core.js?v=17',
+  './js/app.js?v=17',
+  './js/vendor/lame.min.js?v=17'
 ];
 const BG_AUDIO = [
   './audio/count_1234.wav',
