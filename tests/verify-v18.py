@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""🎵 뮤직픽 v17 검증 — 스텝트레이닝 & 음악품새에 '3, 2, 1 GO!' 바로 쓰는 구령 추가
+"""🎵 뮤직픽 v18 검증 — 스텝트레이닝 ×2 효과음 7개(무릎×2 등) + 타임라인 1·2박
 
-1) tests/index.html 단위 테스트(v17 스텝 구령 테스트 포함) 전부 통과
-2) 모바일(390×844) 홈: 3번째 카드 '스텝트레이닝 & 음악품새' · Patch 1.0.17 · 가로 넘침 0
-3) 스튜디오: 음악품새 ↔ 스텝트레이닝 탭 양쪽에서 '📣 구령 (3, 2, 1 GO!)' 바로 쓰는 구령 버튼 보임·클릭 가능
-   (탭 위 공통 줄, 탭 그룹 2개는 그대로, 360px 좁은 폰에서도 넘침 없음)
-4) 음악품새 탭에서 3, 2, 1 GO! 담기 → 스텝트레이닝 탭으로 전환해도 버튼 그대로 → 스텝 효과음과 섞어 담기
-   타임라인 카드 '구령 (3, 2, 1 GO!)' · 기본 4박 · count_1234.wav 디코딩(≈1.81초) · 카드별 원투쓰리포 토글 없음
-5) 효과음 22개 디코딩·앞 무음·발차기 1회 확인(회귀) · count_1234.wav 200·디코딩
-6) 미리 듣기 · 오프라인 렌더(무음 노래로 3, 2, 1 GO! 목소리만 렌더해 0:06 정확히 소리) · MP3 저장 다운로드
-7) 서비스 워커: musicpick-v17 · 효과음 mp3는 BG_AUDIO 프리캐시에 없음
+1) tests/index.html 단위 테스트(v18 박자 1·2박 · ×2 14개 테스트 포함) 전부 통과
+2) 모바일(390×844) 홈: 3번째 카드 '효과음 29개' · '스텝트레이닝 14' · Patch 1.0.18 · 가로 넘침 0
+3) 스텝트레이닝 탭: 효과음 버튼 14개(1개 │ ×2 두 칸 짝 정렬) · 이름 {바람,무릎 빡,발차기,손날,슉 피하기,주먹,킥}×2
+4) 타임라인 카드 박자 버튼 1·2·4·8·16·32 (390·360px에서 카드 밖으로 넘치지 않음)
+   → 1박·2박으로 줄이면 다음 카드 시각이 0.5초·1초씩 당겨짐 · 무릎×2는 1박 칸보다 길어도 끝까지 재생
+5) 효과음 29개 디코딩·앞 무음·뒤 무음 확인 · ×2 7개는 두 번(약 0.95초 간격) 소리 남 · 피크 ≤ 0.99 · count_1234 200
+6) 미리 듣기 · 오프라인 렌더 · MP3 저장 다운로드
+7) 서비스 워커: musicpick-v18 · 효과음 mp3는 BG_AUDIO 프리캐시에 없음
 8) 기존 모드(몸풀기·줄넘기) 유지 · 데스크톱(1280×800) 3카드
 
-    python3 tests/verify-v17.py            # 로컬(http://127.0.0.1:8851)
-    python3 tests/verify-v17.py --live     # 라이브(GitHub Pages)
+    python3 tests/verify-v18.py            # 로컬(http://127.0.0.1:8851)
+    python3 tests/verify-v18.py --live     # 라이브(GitHub Pages)
 """
 import functools
 import http.server
@@ -44,7 +43,7 @@ PORT = 8851
 BASE = "https://djawodnjs123456-crypto.github.io/music-pick" if LIVE else "http://127.0.0.1:%d" % PORT
 SHOTS = os.path.join(WS, "downloads")
 os.makedirs(SHOTS, exist_ok=True)
-TMP = tempfile.mkdtemp(prefix="musicpick-v17-")
+TMP = tempfile.mkdtemp(prefix="musicpick-v18-")
 TAG = "live" if LIVE else "local"
 
 results = []
@@ -125,7 +124,7 @@ def no_h_overflow(page):
 
 def main():
     httpd = None if LIVE else serve()
-    music = make_music(os.path.join(TMP, "v17-test-120bpm.wav"), 40.0, 120.0)
+    music = make_music(os.path.join(TMP, "v18-test-120bpm.wav"), 40.0, 120.0)
     print("대상: %s (%s)" % (BASE, TAG), flush=True)
 
     with sync_playwright() as p:
@@ -152,9 +151,9 @@ def main():
             section("1. 라이브 버전 확인")
             html = page.evaluate("async () => await (await fetch('%s/index.html?x=' + Date.now())).text()" % BASE)
             sw_txt = page.evaluate("async () => await (await fetch('%s/sw.js?x=' + Date.now())).text()" % BASE)
-            check("라이브 index.html 에 Patch 1.0.17", "Patch 1.0.17" in html)
-            check("라이브 index.html 스크립트 ?v=17", "js/core.js?v=17" in html and "js/app.js?v=17" in html)
-            check("라이브 sw.js CACHE = musicpick-v17", "const CACHE = 'musicpick-v17'" in sw_txt)
+            check("라이브 index.html 에 Patch 1.0.18", "Patch 1.0.18" in html)
+            check("라이브 index.html 스크립트 ?v=18", "js/core.js?v=18" in html and "js/app.js?v=18" in html)
+            check("라이브 sw.js CACHE = musicpick-v18", "const CACHE = 'musicpick-v18'" in sw_txt)
             bg = sw_txt[sw_txt.find("const BG_AUDIO"):sw_txt.find("const BG_AUDIO") + sw_txt[sw_txt.find("const BG_AUDIO"):].find("];") + 2] if "const BG_AUDIO" in sw_txt else ""
             check("라이브 sw.js BG_AUDIO 프리캐시에 poomsae/step 없음 (count_1234.wav는 있음)",
                   bool(bg) and "poomsae_" not in bg and "step_" not in bg and "audio/count_1234.wav" in bg, bg[:200])
@@ -173,18 +172,18 @@ def main():
               [c["mode"] for c in cards] == ["warmup", "rope", "step"] and
               [c["name"] for c in cards] == ["음악 몸풀기", "음악 줄넘기", "스텝트레이닝 & 음악품새"], cards)
         step_card_text = page.inner_text("#hubCards .hub-card[data-mode='step']")
-        check("스텝 카드: 효과음 22개 · 스텝트레이닝 7 · 음악품새 15",
-              "효과음 22개" in step_card_text and "스텝트레이닝 7" in step_card_text and "음악품새 15" in step_card_text, step_card_text)
+        check("스텝 카드: 효과음 29개 · 스텝트레이닝 14 · 음악품새 15",
+              "효과음 29개" in step_card_text and "스텝트레이닝 14" in step_card_text and "음악품새 15" in step_card_text, step_card_text)
         mboxes = page.eval_on_selector_all(
             "#hubCards .hub-card",
             "els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })")
         check("모바일: 3번째 카드가 맨 아래 전체 폭",
               len(mboxes) == 3 and mboxes[2][1] > mboxes[1][1] and mboxes[2][2] == mboxes[0][2], mboxes)
         patch = page.inner_text("#patchRefresh")
-        check("패치 배지 Patch 1.0.17", "Patch 1.0.17" in patch, patch)
+        check("패치 배지 Patch 1.0.18", "Patch 1.0.18" in patch, patch)
         scroll_h = page.evaluate("() => ({ sh: document.documentElement.scrollHeight, ih: window.innerHeight })")
         check("390×844에서 홈 3카드·배지가 한 화면에 보임", scroll_h["sh"] <= scroll_h["ih"] + 2, scroll_h)
-        page.screenshot(path=os.path.join(SHOTS, "music-pick-v17-home-%s.png" % TAG), full_page=True)
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-home-%s.png" % TAG), full_page=True)
 
         # ---------------------------------------------------------- 3. 스튜디오 진입
         section("3. 스튜디오 — 음악품새 ↔ 스텝트레이닝 탭 · 바로 쓰는 3, 2, 1 GO!")
@@ -201,7 +200,7 @@ def main():
         check("빈 타임라인 안내 문구", "아직 담긴 효과음이 없어요" in page.inner_text("#timelineEmpty"), page.inner_text("#timelineEmpty"))
         check("자동 구령 없음 (state.items = [])", page.evaluate("() => window.__musicpick.state.items.length") == 0)
 
-        # v17: 탭 위 '바로 쓰는 구령' 줄에 3, 2, 1 GO! 가 늘 보임
+        # v18: 탭 위 '바로 쓰는 구령' 줄에 3, 2, 1 GO! 가 늘 보임
         quick = page.eval_on_selector_all("#quickCues .chip",
                                           "els => els.map(e => ({cue: e.dataset.cue, text: e.textContent, cls: e.className, title: e.title}))")
         check("바로 쓰는 구령 줄에 3, 2, 1 GO! 1개", len(quick) == 1 and "3, 2, 1 GO!" in quick[0]["text"], quick)
@@ -236,22 +235,41 @@ def main():
         page.wait_for_timeout(200)
         page.evaluate("() => document.getElementById('step2').scrollIntoView({block:'start'})")
         page.wait_for_timeout(250)
-        page.screenshot(path=os.path.join(SHOTS, "music-pick-v17-poomsae-%s.png" % TAG))
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-poomsae-%s.png" % TAG))
 
         page.click("#groupTabs .tab[data-group='step']")
         page.wait_for_timeout(200)
         stepc = page.eval_on_selector_all("#cuePalette .chip", "els => els.map(e => [e.dataset.cue, e.querySelector('span').textContent.trim()])")
-        check("스텝트레이닝 효과음 버튼 7개", len(stepc) == 7, len(stepc))
-        check("스텝트레이닝 7개 순서·이름: 바람·무릎 빡·발차기·손날·슉 피하기·주먹·킥",
-              stepc == [["s01", "바람"], ["s02", "무릎 빡"], ["s03", "발차기"], ["s04", "손날"],
-                        ["s05", "슉 피하기"], ["s06", "주먹"], ["s07", "킥"]], stepc)
+        check("스텝트레이닝 효과음 버튼 14개 (1개 7 + ×2 7)", len(stepc) == 14, len(stepc))
+        check("스텝트레이닝 14개 순서·이름: 바람·바람×2·무릎 빡·무릎×2 … 킥·킥×2",
+              stepc == [["s01", "바람"], ["s08", "바람×2"], ["s02", "무릎 빡"], ["s09", "무릎×2"],
+                        ["s03", "발차기"], ["s10", "발차기×2"], ["s04", "손날"], ["s11", "손날×2"],
+                        ["s05", "슉 피하기"], ["s12", "슉 피하기×2"], ["s06", "주먹"], ["s13", "주먹×2"],
+                        ["s07", "킥"], ["s14", "킥×2"]], stepc)
+        # 1개짜리 │ ×2 두 칸 짝 정렬: 같은 줄에 나란히, 두 칸 폭이 같고 카드 밖 넘침 없음
+        pairgeo = page.evaluate("""() => {
+            const box = document.getElementById('cuePalette');
+            const chips = [...box.querySelectorAll('.chip')];
+            const cs = getComputedStyle(box);
+            const rects = chips.map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.right)]; });
+            return { display: cs.display, cols: cs.gridTemplateColumns.split(' ').length,
+                     pairsAligned: rects.every((r, i) => i % 2 === 0 ? (rects[i+1] && rects[i+1][1] === r[1] && rects[i+1][0] > r[0]) : true),
+                     x2cls: chips.filter(c => c.classList.contains('x2')).length, rects };
+        }""")
+        check("스텝 효과음 판: 2칸 짝 정렬 (1개짜리 │ ×2 같은 줄)",
+              pairgeo["display"] == "grid" and pairgeo["cols"] == 2 and pairgeo["pairsAligned"], pairgeo)
+        check("×2 칩 7개에만 x2 표시", pairgeo["x2cls"] == 7, pairgeo["x2cls"])
+        page.evaluate("() => document.getElementById('cuePalette').scrollIntoView({block:'center'})")
+        page.wait_for_timeout(150)
+        if TAG == "live":
+            page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-step-live.png"))
         check("옛 효과음(찍기·기모으기·TIME'S UP 등) 사라짐",
               not any(k in " ".join(x[1] for x in stepc) for k in ["찍기", "기모으기", "TIME", "포트리스", "모기", "술래잡기"]), stepc)
         check("탭 제목: 스텝트레이닝 효과음", page.inner_text("#paletteTitle") == "스텝트레이닝 효과음", page.inner_text("#paletteTitle"))
         quick_step = page.eval_on_selector_all("#quickCues .chip", "els => els.map(e => ({cue: e.dataset.cue, text: e.textContent}))")
         check("스텝트레이닝 탭으로 바꿔도 3, 2, 1 GO! 버튼 그대로 보임",
               page.is_visible("#quickCues") and len(quick_step) == 1 and "3, 2, 1 GO!" in quick_step[0]["text"] and quick_step[0]["cue"] == "st_count", quick_step)
-        page.screenshot(path=os.path.join(SHOTS, "music-pick-v17-step-%s.png" % TAG))
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-step-%s.png" % TAG))
 
         # ---------------------------------------------------------- 4. 노래 업로드 → 자동 채움 없음
         section("4. 노래 올리기 — 자동 구령 없음 확인")
@@ -355,14 +373,97 @@ def main():
         }"""))
         page.evaluate("() => document.getElementById('timeline').scrollIntoView({block:'center'})")
         page.wait_for_timeout(300)
-        page.screenshot(path=os.path.join(SHOTS, "music-pick-v17-timeline-%s.png" % TAG))
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-timeline-%s.png" % TAG))
 
-        # ---------------------------------------------------------- 5b. 효과음 22개 + count_1234 오디오 분석
-        section("5b. 효과음 22개 · count_1234.wav 디코딩 확인")
+        # ---------------------------------------------------------- 5a. 박자 1·2·4·8·16·32 · ×2 담기
+        section("5a. 타임라인 카드 박자 1·2·4·8·16·32 · 무릎×2")
+        bset = page.eval_on_selector_all("#timeline .item",
+            "els => els.map(e => [...e.querySelectorAll('.beats button')].map(b => b.textContent))")
+        check("4개 카드 모두 박자 버튼 6개: 1·2·4·8·16·32",
+              len(bset) == 4 and all(row == ["1", "2", "4", "8", "16", "32"] for row in bset), bset)
+        bfit = page.evaluate("""() => {
+            const out = [];
+            for (const it of document.querySelectorAll('#timeline .item')) {
+                const ir = it.getBoundingClientRect();
+                const br = it.querySelector('.beats').getBoundingClientRect();
+                const rb = it.querySelector('.row-btns').getBoundingClientRect();
+                out.push({ w: Math.round(ir.width), beatsR: Math.round(br.right - ir.right), rowL: Math.round(rb.left - br.right),
+                           rowOverflow: Math.round(rb.right - ir.right), overlap: rb.left < br.right });
+            }
+            return out;
+        }""")
+        check("390px: 박자 6버튼이 카드 안에 다 들어감 (버튼줄과 겹침·넘침 없음)",
+              all(f["beatsR"] <= 0 and f["rowOverflow"] <= 0 and not f["overlap"] for f in bfit), bfit)
+        # 2번 카드(무릎 빡)를 1박 → 2박 → 다시 16박
+        page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='1']")
+        page.wait_for_timeout(200)
+        t1 = page.evaluate("() => [...document.querySelectorAll('#timeline .item .time')].map(e => e.textContent)")
+        check("무릎 빡을 1박(0.5초)으로 → 다음 카드가 0:08.5로 당겨짐", t1 == ["0:06.0", "0:08.0", "0:08.5", "0:16.5"], t1)
+        check("1박 버튼이 선택 표시", page.eval_on_selector("#timeline .item:nth-child(2) .beats .on", "e => e.textContent") == "1")
+        page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='2']")
+        page.wait_for_timeout(200)
+        t2 = page.evaluate("() => [...document.querySelectorAll('#timeline .item .time')].map(e => e.textContent)")
+        check("2박(1초)으로 → 다음 카드가 0:09.0", t2 == ["0:06.0", "0:08.0", "0:09.0", "0:17.0"], t2)
+        page.click("#timeline .item:nth-child(2) [data-act='beats'][data-beats='16']")
+        page.wait_for_timeout(200)
+        t3 = page.evaluate("() => [...document.querySelectorAll('#timeline .item .time')].map(e => e.textContent)")
+        check("16박으로 되돌리면 0:16.0으로 복귀", t3 == ["0:06.0", "0:08.0", "0:16.0", "0:24.0"], t3)
+        # 360px에서도 6버튼이 카드 안에
+        page.set_viewport_size({"width": 360, "height": 780})
+        page.wait_for_timeout(250)
+        bfit360 = page.evaluate("""() => {
+            const out = [];
+            for (const it of document.querySelectorAll('#timeline .item')) {
+                const ir = it.getBoundingClientRect();
+                const br = it.querySelector('.beats').getBoundingClientRect();
+                const rb = it.querySelector('.row-btns').getBoundingClientRect();
+                out.push({ beatsR: Math.round(br.right - ir.right), rowOverflow: Math.round(rb.right - ir.right), overlap: rb.left < br.right,
+                           ow: document.documentElement.scrollWidth - document.documentElement.clientWidth });
+            }
+            return out;
+        }""")
+        check("360px: 박자 6버튼 카드 안에 다 들어감 · 가로 넘침 0",
+              all(f["beatsR"] <= 0 and f["rowOverflow"] <= 0 and not f["overlap"] and f["ow"] <= 1 for f in bfit360), bfit360)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+        # ×2 효과음 '무릎×2' 담기 → 1박으로 줄여도 소리 길이만큼 총 길이에 반영
+        page.evaluate("() => document.getElementById('step2').scrollIntoView({block:'start'})")
+        page.click("#groupTabs .tab[data-group='step']")
+        page.wait_for_timeout(150)
+        check("스텝탭에 '무릎×2' 버튼 있음", page.eval_on_selector("#cuePalette .chip[data-cue='s09'] span", "e => e.textContent.trim()") == "무릎×2")
+        page.click("#cuePalette .chip[data-cue='s09']")
+        page.wait_for_function("() => window.__musicpick.state.durations.s09 > 0", timeout=30000)
+        page.wait_for_timeout(300)
+        x2info = page.evaluate("""() => {
+            const M = window.__musicpick;
+            const it = document.querySelector('#timeline .item:last-child');
+            const name = it.querySelector('strong').textContent;
+            const idx = M.state.items.length - 1;
+            const before = { start: M.state.timeline.items[idx].start, voiceEnd: M.state.timeline.items[idx].voiceEnd, dur: M.state.durations.s09 };
+            it.querySelector("[data-act='beats'][data-beats='1']").click();
+            const tl = M.state.timeline;
+            const after = { beats: M.state.items[idx].beats, start: tl.items[idx].start, voiceEnd: tl.items[idx].voiceEnd,
+                            programEnd: tl.programEnd, total: tl.total };
+            return { name, before, after };
+        }""")
+        check("'무릎×2' 카드 이름 · 길이 ≈1.25초", x2info["name"] == "무릎×2" and 1.2 <= x2info["before"]["dur"] <= 1.3,
+              x2info)
+        check("'무릎×2'를 1박(0.5초)으로 줄여도 1.25초 소리가 총 길이(programEnd)에 반영",
+              x2info["after"]["beats"] == 1 and abs(x2info["after"]["programEnd"] - x2info["after"]["voiceEnd"]) < 0.02
+              and x2info["after"]["voiceEnd"] > x2info["after"]["start"] + 1.2, x2info)
+        page.click("#timeline .item:last-child [data-act='del']")
+        page.wait_for_timeout(250)
+        check("무릎×2 빼고 원래 4개 카드로 복귀",
+              page.evaluate("() => window.__musicpick.state.items.map(i => i.cueId)") == ["st_count", "s02", "p07", "st_count"])
+        page.click("#groupTabs .tab[data-group='poomsae']")
+        page.wait_for_timeout(120)
+
+        # ---------------------------------------------------------- 5b. 효과음 29개 + count_1234 오디오 분석
+        section("5b. 효과음 29개 · count_1234.wav 디코딩 확인")
         aud = page.evaluate("""async () => {
             const files = [];
             for (let i = 1; i <= 15; i++) files.push('poomsae_' + String(i).padStart(2, '0'));
-            for (let i = 1; i <= 7; i++) files.push('step_' + String(i).padStart(2, '0'));
+            for (let i = 1; i <= 14; i++) files.push('step_' + String(i).padStart(2, '0'));
             const AC = new (window.AudioContext || window.webkitAudioContext)();
             const out = [];
             for (const name of files) {
@@ -407,24 +508,47 @@ def main():
         cnt_wav = aud["count"]
         aud = aud["files"]
         bad = [a for a in aud if not a.get("ok")]
-        check("효과음 22개 모두 200 · 디코딩 성공", len(aud) == 22 and not bad, bad)
+        check("효과음 29개 모두 200 · 디코딩 성공", len(aud) == 29 and not bad, bad)
         ok_aud = [a for a in aud if a.get("ok")]
         step_aud = [a for a in ok_aud if a["name"].startswith("step_")]
         poom_aud = [a for a in ok_aud if a["name"].startswith("poomsae_")]
-        check("스텝트레이닝 7개 · 음악품새 15개", len(step_aud) == 7 and len(poom_aud) == 15,
+        check("스텝트레이닝 14개(1개 7 + ×2 7) · 음악품새 15개", len(step_aud) == 14 and len(poom_aud) == 15,
               [a["name"] for a in ok_aud])
+        check("×2 7개 피크 ≤ 0.99 (디코딩 기준 · 클리핑 없음)",
+              all(a["peak"] <= 0.99 for a in ok_aud if a["name"] in ("step_08", "step_09", "step_10", "step_11", "step_12", "step_13", "step_14")),
+              [(a["name"], round(a["peak"], 3)) for a in ok_aud if a["name"].startswith("step_") and a["peak"] > 0.99])
         check("모두 44.1kHz로 디코딩", all(a["sr"] == 44100 for a in ok_aud), [(a["name"], a["sr"]) for a in ok_aud])
-        check("22개 모두 바로 소리 시작 (앞 무음 60ms 이하)",
+        check("29개 모두 바로 소리 시작 (앞 무음 60ms 이하)",
               all(0 <= a["onset"] <= 60 for a in ok_aud),
               [(a["name"], a["onset"]) for a in ok_aud if not (0 <= a["onset"] <= 60)])
-        check("22개 모두 소리 끝이 파일 끝과 가까움 (뒤 무음 꼬리 250ms 이하)",
+        check("29개 모두 소리 끝이 파일 끝과 가까움 (뒤 무음 꼬리 250ms 이하)",
               all(a["sec"] - a["last"] / 1000 <= 0.25 for a in ok_aud),
               [(a["name"], round(a["sec"] - a["last"] / 1000, 3)) for a in ok_aud if a["sec"] - a["last"] / 1000 > 0.25])
-        check("스텝 7개 길이 0.2~0.7초 (길던 BGM·모음 제거)",
-              all(0.2 <= a["sec"] <= 0.7 for a in step_aud), [(a["name"], round(a["sec"], 3)) for a in step_aud])
+        step1 = [a for a in step_aud if int(a["name"].split("_")[1]) <= 7]
+        step2 = [a for a in step_aud if int(a["name"].split("_")[1]) >= 8]
+        check("스텝 1개짜리 7개 길이 0.2~0.7초 (길던 BGM·모음 제거)",
+              len(step1) == 7 and all(0.2 <= a["sec"] <= 0.7 for a in step1), [(a["name"], round(a["sec"], 3)) for a in step1])
+        check("스텝 ×2 7개 길이 1.2~1.7초 (1개 길이 + 약 0.95초)",
+              len(step2) == 7 and all(1.2 <= a["sec"] <= 1.7 for a in step2), [(a["name"], round(a["sec"], 3)) for a in step2])
         s03 = next((a for a in step_aud if a["name"] == "step_03"), None)
         check("발차기(step_03)는 한 번만 — 큰 소리 구간 1개, 0.6초 이하",
               bool(s03) and len(s03["runs"]) == 1 and s03["sec"] < 0.6, s03)
+        # ×2 7개: 큰 소리 구간이 앞뒤 두 덩어리, 두 번째 덩어리 시작이 첫 번째보다 약 0.95초(0.90~1.00) 뒤
+        x2ok, x2det = True, []
+        for a in step2:
+            runs = a["runs"]
+            gaps = [round((runs[i+1][0] - runs[i][0]) / 1000, 3) for i in range(len(runs) - 1)]
+            # 가장 큰 소리 구간 두 덩어리(1% 이상 간격)만 추림
+            big = []
+            for r in runs:
+                if not big or r[0] - big[-1][1] >= 100: big.append(list(r))
+                else: big[-1][1] = r[1]
+            okx = len(big) >= 2 and 0.90 <= (big[1][0] - big[0][0]) / 1000 <= 1.00
+            if not okx: x2ok = False
+            x2det.append((a["name"], big[:3], round(a["sec"], 3)))
+        check("×2 7개 모두 두 번 소리 남 · 앞뒤 간격 ≈0.95초 (0.90~1.00)", x2ok, x2det)
+        s09 = next((a for a in step2 if a["name"] == "step_09"), None)
+        check("무릎×2(step_09) 길이 ≈1.25초 · 두 번 소리", bool(s09) and 1.20 <= s09["sec"] <= 1.30, s09)
         s01 = next((a for a in step_aud if a["name"] == "step_01"), None)
         s07 = next((a for a in step_aud if a["name"] == "step_07"), None)
         check("바람·킥도 0.5초 이하로 타이트 (%.2f초 · %.2f초)" % (s01["sec"] if s01 else -1, s07["sec"] if s07 else -1),
@@ -436,7 +560,7 @@ def main():
         n_err0, n_bad0 = len(errors), len(bad_responses)
         gone = page.evaluate("""async () => {
             const out = {};
-            for (const n of ['audio/step_08.mp3', 'audio/step_13.mp3', 'audio/step_29.mp3']) {
+            for (const n of ['audio/step_15.mp3', 'audio/step_16.mp3', 'audio/step_29.mp3']) {
                 const r = await fetch(n); out[n] = r.status;
             }
             return out;
@@ -444,7 +568,7 @@ def main():
         # 위 404는 '삭제 확인'용으로 일부러 요청한 것이라 오류 목록에서 치워 둔다
         del bad_responses[n_bad0:]
         del errors[n_err0:]
-        check("옛 스텝 효과음(step_08~29) 삭제됨 — 요청 시 404",
+        check("쓰지 않는 스텝 효과음(step_15~29) 삭제됨 — 요청 시 404",
               all(v == 404 for v in gone.values()), gone)
 
         # ---------------------------------------------------------- 6. 미리 듣기·렌더·MP3 저장
@@ -519,7 +643,7 @@ def main():
             page.click("#saveBtn")
         mp3 = dl.value
         dt = time.time() - t0
-        mp3_path = os.path.join(TMP, "step-v17.mp3")
+        mp3_path = os.path.join(TMP, "step-v18.mp3")
         mp3.save_as(mp3_path)
         size = os.path.getsize(mp3_path)
         check("스텝 모드 MP3 다운로드 완료 (%.1f초, %.0fKB)" % (dt, size / 1024), size > 30 * 1024, size)
@@ -583,7 +707,7 @@ def main():
         check("데스크톱: 3카드 — 몸풀기·줄넘기 같은 줄, 스텝트레이닝 아래 전체 폭",
               len(boxes) == 3 and boxes[0][1] == boxes[1][1] and boxes[0][0] != boxes[1][0]
               and boxes[2][1] > boxes[0][1] and boxes[2][2] >= boxes[0][2] + boxes[1][2], boxes)
-        page.screenshot(path=os.path.join(SHOTS, "music-pick-v17-home-desktop-%s.png" % TAG))
+        page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-home-desktop-%s.png" % TAG))
 
         browser.close()
     if httpd:
@@ -597,8 +721,8 @@ def main():
         if not ok_:
             print("  ✗ " + name + "  << " + str(detail))
     print("\n스크린샷:")
-    for f in ("music-pick-v17-home", "music-pick-v17-poomsae", "music-pick-v17-step",
-              "music-pick-v17-timeline", "music-pick-v17-home-desktop"):
+    for f in ("music-pick-v18-home", "music-pick-v18-poomsae", "music-pick-v18-step",
+              "music-pick-v18-timeline", "music-pick-v18-home-desktop"):
         pth = os.path.join(SHOTS, "%s-%s.png" % (f, TAG))
         if os.path.exists(pth):
             print("  %s  (%.0fKB)" % (pth, os.path.getsize(pth) / 1024))

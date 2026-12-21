@@ -1,10 +1,10 @@
 /* 🎵 뮤직픽 서비스 워커 — 오프라인/설치용 캐시
  * 파일을 고치면 CACHE 버전을 올려 주세요. (예: musicpick-v2)
  * 구령 음성(audio/*.wav)까지 모두 미리 받아 두어 비행기 모드에서도 수업이 됩니다.
- * 음악품새·스텝트레이닝 효과음(audio/poomsae_*.mp3, audio/step_*.mp3) 22개는 모두 가볍지만
+ * 음악품새·스텝트레이닝 효과음(audio/poomsae_*.mp3, audio/step_*.mp3) 29개는 모두 가볍지만
  * 필요한 것만 누를 때 받도록 BG_AUDIO에 넣지 않고 일반 fetch 런타임 캐시로 받습니다.
  */
-const CACHE = 'musicpick-v17';
+const CACHE = 'musicpick-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -13,9 +13,9 @@ const ASSETS = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './js/core.js?v=17',
-  './js/app.js?v=17',
-  './js/vendor/lame.min.js?v=17'
+  './js/core.js?v=18',
+  './js/app.js?v=18',
+  './js/vendor/lame.min.js?v=18'
 ];
 const BG_AUDIO = [
   './audio/count_1234.wav',

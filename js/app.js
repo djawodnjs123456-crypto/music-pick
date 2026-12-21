@@ -729,10 +729,12 @@
     var cues = C.cuesInGroup(state.mode, state.group);
     var box = el.cuePalette;
     box.innerHTML = '';
+    /* 스텝트레이닝은 1개짜리 │ ×2 짝을 두 칸으로 나란히 놓아 보기 좋게 정렬합니다 */
+    box.classList.toggle('pair-grid', state.mode === 'step' && state.group === 'step');
     cues.forEach(function (cue) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (cue.kind ? ' kind-' + cue.kind : '');
+      b.className = 'chip' + (cue.kind ? ' kind-' + cue.kind : '') + (cue.double ? ' x2' : '');
       b.dataset.cue = cue.id;
       b.title = cue.say;
       var s = document.createElement('span');

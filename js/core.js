@@ -152,16 +152,24 @@
     { id: 'p15', label: '헙! (기합)', say: '헙! 기합', file: 'audio/poomsae_15.mp3', group: 'poomsae' }
   ];
 
-  /* ⚡ 스텝트레이닝 효과음 7개 — 바람 → 무릎 빡 → 발차기 → 손날 → 슉 피하기 → 주먹 → 킥
-     (v16: 앞 무음 트림 · 발차기는 한 번만 나오게 첫 번째 소리만 남김) */
+  /* ⚡ 스텝트레이닝 효과음 14개 — 1개짜리 7개 + 같은 소리를 0.95초(사용자 녹음 '무릎 두박자' 실측 간격) 뒤에
+     한 번 더 내는 ×2 7개를 짝지어 둡니다. (v16: 앞 무음 트림 · 발차기는 한 번만 나오게 첫 번째 소리만 남김)
+     (v18: ×2 — 무릎×2·바람×2 등 7개 추가) */
   var STEP_CUES = [
     { id: 's01', label: '바람', say: '바람', file: 'audio/step_01.mp3', group: 'step' },
+    { id: 's08', label: '바람×2', say: '바람 두 번', file: 'audio/step_08.mp3', group: 'step', double: true },
     { id: 's02', label: '무릎 빡', say: '무릎 빡', file: 'audio/step_02.mp3', group: 'step' },
+    { id: 's09', label: '무릎×2', say: '무릎 두 번', file: 'audio/step_09.mp3', group: 'step', double: true },
     { id: 's03', label: '발차기', say: '발차기', file: 'audio/step_03.mp3', group: 'step' },
+    { id: 's10', label: '발차기×2', say: '발차기 두 번', file: 'audio/step_10.mp3', group: 'step', double: true },
     { id: 's04', label: '손날', say: '손날', file: 'audio/step_04.mp3', group: 'step' },
+    { id: 's11', label: '손날×2', say: '손날 두 번', file: 'audio/step_11.mp3', group: 'step', double: true },
     { id: 's05', label: '슉 피하기', say: '슉 피하기', file: 'audio/step_05.mp3', group: 'step' },
+    { id: 's12', label: '슉 피하기×2', say: '슉 피하기 두 번', file: 'audio/step_12.mp3', group: 'step', double: true },
     { id: 's06', label: '주먹', say: '주먹', file: 'audio/step_06.mp3', group: 'step' },
-    { id: 's07', label: '킥', say: '킥', file: 'audio/step_07.mp3', group: 'step' }
+    { id: 's13', label: '주먹×2', say: '주먹 두 번', file: 'audio/step_13.mp3', group: 'step', double: true },
+    { id: 's07', label: '킥', say: '킥', file: 'audio/step_07.mp3', group: 'step' },
+    { id: 's14', label: '킥×2', say: '킥 두 번', file: 'audio/step_14.mp3', group: 'step', double: true }
   ];
 
   var STEP_COUNT_CUE = stepCountCue();
@@ -200,7 +208,8 @@
     }
   };
 
-  var BEATS_OPTIONS = [4, 8, 16, 32];
+  /* v18: 1·2박도 고를 수 있게 앞에 추가 (짧은 효과음 연타에 1·2박을 바로 씁니다) */
+  var BEATS_OPTIONS = [1, 2, 4, 8, 16, 32];
 
   /* 카드별 '📣 구령' — 동작 이름을 말한 뒤 이만큼 쉬고 '원! 투! 쓰리! 포!' */
   var COUNT_GAP = 0.12;

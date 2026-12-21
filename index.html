@@ -260,6 +260,10 @@
   .chip.kind-end{background:var(--mint-soft);border-color:#c8f0e1;color:#087a5b}
   .chip.kind-cue{background:#fff4d6;border-color:#f3d98a;color:#8a5a00}
   .chip.kind-cue em{color:#c98a00}
+  /* v18: 스텝트레이닝 1개짜리 │ ×2 짝을 두 칸으로 정렬하고 ×2 칩은 살짝 구분 */
+  .palette.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .palette.pair-grid .chip{justify-content:space-between}
+  .chip.x2{background:#f3f0ff;border-color:#d9d0fb;color:#4f3fd0}
   .palette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
   .palette-head .t{font-size:12px;font-weight:800;color:var(--muted)}
   .auto-add{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-soft);border-radius:9px;padding:6px 10px}
@@ -312,22 +316,22 @@
     background:linear-gradient(#ffdf8a,#ffc93c);border-color:#f0b400;color:#7a4a00;font-weight:900;
     box-shadow:0 1px 5px rgba(240,180,0,.35);
   }
-  .item-bot{display:flex;align-items:center;gap:8px;margin-top:8px;padding-left:30px}
-  .beats{display:flex;gap:3px;background:#f5f6fb;border-radius:9px;padding:2px}
+  .item-bot{display:flex;align-items:center;gap:6px;margin-top:8px;padding-left:30px}
+  .beats{display:flex;gap:2px;background:#f5f6fb;border-radius:9px;padding:2px}
   .beats button{
-    min-width:31px;height:26px;border-radius:7px;font-size:11px;font-weight:800;color:#8a90a8;
+    min-width:23px;height:26px;border-radius:7px;font-size:11px;font-weight:800;color:#8a90a8;
   }
   .beats button.on{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(24,26,46,.12)}
-  .row-btns{margin-left:auto;display:flex;gap:2px}
-  .mini{width:29px;height:29px;border-radius:8px;display:grid;place-items:center;font-size:12px;color:#8a90a8;background:#f7f8fc}
+  .row-btns{margin-left:auto;display:flex;gap:1px}
+  .mini{width:26px;height:29px;border-radius:8px;display:grid;place-items:center;font-size:12px;color:#8a90a8;background:#f7f8fc}
   .mini:active{background:#eceef7;color:var(--ink)}
   .mini.danger:active{background:#ffecef;color:var(--rose)}
   .mini:disabled{opacity:.32}
   /* 360px대 좁은 폰: 박자·버튼 줄이 카드 밖으로 삐져나오지 않게 조금 줄입니다 */
   @media(max-width:380px){
-    .item-bot{padding-left:24px;gap:6px}
-    .beats button{min-width:28px}
-    .mini{width:27px}
+    .item-bot{padding-left:22px;gap:4px}
+    .beats button{min-width:21px}
+    .mini{width:23px}
   }
   .empty{
     text-align:center;padding:22px 12px;border:1.5px dashed #e1e4f1;border-radius:16px;background:#fbfbfe;
@@ -483,8 +487,8 @@
         <span class="hub-emoji">🥋</span>
         <span class="hub-txt">
           <span class="hub-name">스텝트레이닝 &amp; 음악품새</span>
-          <span class="hub-sub">효과음 22개를 직접 골라 담기</span>
-          <span class="hub-tags"><span class="hub-tag">음악품새 15</span><span class="hub-tag">스텝트레이닝 7</span><span class="hub-tag">MP3 저장</span></span>
+          <span class="hub-sub">효과음 29개를 직접 골라 담기</span>
+          <span class="hub-tags"><span class="hub-tag">음악품새 15</span><span class="hub-tag">스텝트레이닝 14</span><span class="hub-tag">MP3 저장</span></span>
         </span>
         <span class="hub-go">→</span>
       </button>
@@ -492,7 +496,7 @@
 
     <div class="foot-bar">
       <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
-      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.17 🔄</span>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.18 🔄</span>
     </div>
   </div>
 </main>
@@ -718,8 +722,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=17"></script>
-<script src="js/vendor/lame.min.js?v=17"></script>
-<script src="js/app.js?v=17"></script>
+<script src="js/core.js?v=18"></script>
+<script src="js/vendor/lame.min.js?v=18"></script>
+<script src="js/app.js?v=18"></script>
 </body>
 </html>
