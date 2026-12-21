@@ -316,12 +316,69 @@
     background:linear-gradient(#ffdf8a,#ffc93c);border-color:#f0b400;color:#7a4a00;font-weight:900;
     box-shadow:0 1px 5px rgba(240,180,0,.35);
   }
-  .item-bot{display:flex;align-items:center;gap:6px;margin-top:8px;padding-left:30px}
+  .item-bot{display:flex;align-items:center;gap:6px;margin-top:8px;padding-left:30px;flex-wrap:wrap;row-gap:6px}
   .beats{display:flex;gap:2px;background:#f5f6fb;border-radius:9px;padding:2px}
   .beats button{
     min-width:23px;height:26px;border-radius:7px;font-size:11px;font-weight:800;color:#8a90a8;
   }
   .beats button.on{background:#fff;color:var(--accent);box-shadow:0 1px 3px rgba(24,26,46,.12)}
+  /* v19: 박자 해제(고정 시간) 카드 — 박자 버튼은 비활성 표시, 옆에 ⏱️ 배지·-0.1초/+0.1초 */
+  .beats.is-fixed{background:#f8f2e6}
+  .beats.is-fixed button{color:#c9c1ae}
+  .fixed-ctl{display:flex;align-items:center;gap:4px;margin-left:auto}
+  .fixed-badge{
+    display:inline-flex;align-items:center;height:26px;padding:0 8px;border-radius:8px;
+    background:#fff4d6;border:1px solid #f3d98a;color:#8a5a00;
+    font-size:11px;font-weight:850;white-space:nowrap;font-variant-numeric:tabular-nums;
+  }
+  .nudge{
+    height:26px;padding:0 7px;border-radius:8px;background:#fff;color:#5b6478;
+    font-size:10.5px;font-weight:850;white-space:nowrap;border:1px solid var(--line);
+  }
+  .nudge:active{background:#eceef7;color:var(--ink)}
+
+  /* v19: 🎙️ 노래 들으며 직접 찍기 */
+  .tap-open{
+    width:100%; min-height:44px; margin:0 0 9px; border-radius:14px;
+    background:linear-gradient(135deg,#fff7e6,#fff 70%); border:1px solid #f3d98a; color:#8a5a00;
+    font-size:13.5px; font-weight:850; display:flex; align-items:center; justify-content:center; gap:6px;
+    box-shadow:var(--shadow-sm);
+  }
+  .tap-open:active{transform:scale(.99)}
+  .tap-panel{
+    border:1.5px solid #ffc7d2; background:linear-gradient(180deg,#fff5f7,#fff 55%);
+    border-radius:16px; padding:11px; margin-bottom:10px;
+  }
+  .tap-top{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  .tap-status{flex:1; min-width:110px; display:flex; flex-direction:column}
+  .tap-status b{font-size:12px; font-weight:850; color:#b4233a}
+  .tap-status span{font-size:11.5px; font-weight:800; color:var(--muted); font-variant-numeric:tabular-nums}
+  .tap-replay{
+    height:34px; padding:0 10px; border-radius:10px; background:#fff; border:1px solid var(--line);
+    font-size:12px; font-weight:800; color:var(--ink2); white-space:nowrap;
+  }
+  .tap-done{
+    height:34px; padding:0 12px; border-radius:10px; background:#e0475f; color:#fff;
+    font-size:12.5px; font-weight:850; white-space:nowrap; box-shadow:0 6px 14px rgba(224,71,95,.28);
+  }
+  .tap-done:active{transform:translateY(1px)}
+  .tap-tip{font-size:11.5px; color:#9a6a75; margin-top:8px; line-height:1.45}
+  .tap-pads{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:9px}
+  .tap-pad{
+    min-height:54px; padding:8px 6px; border-radius:13px; border:1px solid #f3c6d0;
+    background:#fff; color:var(--ink); font-size:13px; font-weight:850; line-height:1.25;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    touch-action:manipulation; -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none; box-shadow:0 2px 6px rgba(24,26,46,.06);
+  }
+  .tap-pad.x2{background:#f7f4ff; border-color:#d9d0fb; color:#4f3fd0}
+  .tap-pad:active,.tap-pad.hit{transform:scale(.97); background:#ffe8ec; border-color:#ef8ea0; color:#a31c34}
+  .tap-feed{
+    margin-top:8px; min-height:32px; border-radius:11px; background:#fff; border:1px dashed #f3c6d0;
+    padding:7px 9px; font-size:12px; font-weight:800; color:#b4233a; text-align:center;
+  }
+  .tap-feed.idle{color:#a596a0; font-weight:700}
+  .tap-count{margin-top:5px; text-align:right; font-size:11px; font-weight:800; color:var(--muted)}
   .row-btns{margin-left:auto;display:flex;gap:1px}
   .mini{width:26px;height:29px;border-radius:8px;display:grid;place-items:center;font-size:12px;color:#8a90a8;background:#f7f8fc}
   .mini:active{background:#eceef7;color:var(--ink)}
@@ -496,7 +553,7 @@
 
     <div class="foot-bar">
       <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
-      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.18 🔄</span>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.19 🔄</span>
     </div>
   </div>
 </main>
@@ -611,6 +668,21 @@
         <span class="sp"></span>
         <span class="hint" style="margin:0" id="tlHint"></span>
       </div>
+      <button type="button" class="tap-open" id="tapOpen">🎙️ 노래 들으며 직접 찍기</button>
+      <div class="tap-panel" id="tapPanel" hidden>
+        <div class="tap-top">
+          <div class="tap-status">
+            <b id="tapStatus">▶ 노래 재생 중 · 패드를 탁!</b>
+            <span id="tapElapsed">0.00초</span>
+          </div>
+          <button type="button" class="tap-replay" id="tapReplay" aria-label="처음부터 다시 재생">↺ 처음부터</button>
+          <button type="button" class="tap-done" id="tapDone">⏹ 찍기 완료</button>
+        </div>
+        <p class="tap-tip">노래가 나오는 동안 원하는 <span id="tapWord">효과음</span> 패드를 음악에 맞춰 탁! 누르면 그 시간(0.01초)에 바로 담겨요.</p>
+        <div class="tap-pads" id="tapPads"></div>
+        <div class="tap-feed idle" id="tapFeed">아직 찍은 게 없어요 · 패드를 누르면 그 시간(0.01초)에 바로 담겨요</div>
+        <div class="tap-count" id="tapCount">0개 찍음</div>
+      </div>
       <ul class="timeline" id="timeline" data-testid="timeline"></ul>
       <p class="hint tl-tip" id="tlTip" hidden>⠿ 카드를 0.2초 길게 누른 뒤 끌면 순서를 바꿀 수 있어요</p>
       <div class="empty" id="timelineEmpty">
@@ -722,8 +794,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=18"></script>
-<script src="js/vendor/lame.min.js?v=18"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/core.js?v=19"></script>
+<script src="js/vendor/lame.min.js?v=19"></script>
+<script src="js/app.js?v=19"></script>
 </body>
 </html>

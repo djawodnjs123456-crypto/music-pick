@@ -38,6 +38,7 @@
   var AC = null;
   var mixer = null;           // { sources:[], master, startedAt, from, raf, playing }
   var songPlayer = null;      // { src, startedAt, from, raf, playing }
+  var tap = { active: false, taps: 0, raf: 0, lastRel: 0 };   // v19: 🎙️ 노래 들으며 직접 찍기
 
   /* ---------------------------------------------------------- utils */
   function ac() {
@@ -167,17 +168,30 @@
 
   function recompute() {
     if (!state.mode) return;
-    state.timeline = C.computeTimeline({
-      bpm: state.bpm,
-      start: state.start,
-      items: state.items,
-      cueDur: state.durations,
-      countCueId: C.countCueId(state.mode),
-      tail: state.tail,
-      fade: state.fade,
-      audioDur: state.track ? state.track.dur : 0,
-      songStart: state.songStart
-    });
+    function opts() {
+      return {
+        bpm: state.bpm,
+        start: state.start,
+        items: state.items,
+        cueDur: state.durations,
+        countCueId: C.countCueId(state.mode),
+        tail: state.tail,
+        fade: state.fade,
+        audioDur: state.track ? state.track.dur : 0,
+        songStart: state.songStart
+      };
+    }
+    state.timeline = C.computeTimeline(opts());
+    /* v19: 고정 시간 아이템이 섞이면 카드 순서도 시간순으로 맞춥니다 (끌고 있는 중에는 보류) */
+    if (state.timeline.items.length > 1 && !(dnd && dnd.active)) {
+      var ord = state.timeline.items.map(function (r) { return r.srcIndex; });
+      var moved = ord.some(function (v, i) { return v !== i; });
+      if (moved) {
+        state.items = ord.map(function (i) { return state.items[i]; });
+        state.timeline = C.computeTimeline(opts());
+        saveSettings();
+      }
+    }
     renderTimeline();
     renderSummary();
     updateSongStartHint();
@@ -270,16 +284,19 @@
       var bot = document.createElement('div');
       bot.className = 'item-bot';
 
+      /* v19: 박자 해제(고정 시간) — 박자 버튼은 모두 비활성 표시 + ⏱️ 배지·-0.1초/+0.1초 미세 조절 */
+      var fixed = it.fixed === true || (it.beats == null && it.atSec != null);
       var beats = document.createElement('div');
-      beats.className = 'beats';
+      beats.className = 'beats' + (fixed ? ' is-fixed' : '');
       C.BEATS_OPTIONS.forEach(function (b) {
         var bb = document.createElement('button');
         bb.type = 'button';
         bb.textContent = b;
         bb.dataset.act = 'beats';
         bb.dataset.beats = String(b);
-        if (b === it.beats) bb.className = 'on';
-        bb.title = b + '박자';
+        if (!fixed && b === it.beats) bb.className = 'on';
+        bb.title = fixed ? (b + '박자로 바꾸기 — 고정 시간을 풀고 박자에 맞춰요')
+          : (b === it.beats ? (b + '박자 한 번 더 누르면 해제 → 이 시간대에 고정') : (b + '박자'));
         beats.appendChild(bb);
       });
 
@@ -299,6 +316,26 @@
       });
 
       bot.appendChild(beats);
+      if (fixed) {
+        var fctl = document.createElement('div');
+        fctl.className = 'fixed-ctl';
+        var badge = document.createElement('span');
+        badge.className = 'fixed-badge';
+        badge.textContent = '⏱️ ' + C.fmtSec2(it.start) + ' 고정';
+        fctl.appendChild(badge);
+        [['-0.1', '-0.1초', '0.1초 앞으로'], ['0.1', '+0.1초', '0.1초 뒤로']].forEach(function (d) {
+          var nb = document.createElement('button');
+          nb.type = 'button';
+          nb.className = 'nudge';
+          nb.dataset.act = 'nudge';
+          nb.dataset.d = d[0];
+          nb.textContent = d[1];
+          nb.title = d[2];
+          nb.setAttribute('aria-label', d[2]);
+          fctl.appendChild(nb);
+        });
+        bot.appendChild(fctl);
+      }
       bot.appendChild(btns);
       li.appendChild(top);
       li.appendChild(bot);
@@ -700,6 +737,8 @@
     el.paletteTitle.textContent = active ? active.name + ' ' + cueWord() : cueWord();
     el.addAllBtn.hidden = !active || state.group === 'start';
     renderPalette();
+    /* v19: 찍기 패널이 열려 있으면 탭에 맞는 패드를 바로 바꿔 줍니다 */
+    if (tap.active) { renderTapPads(); preloadTapPads(); }
   }
 
   /* 탭 위에 늘 붙어 있는 '바로 쓰는 구령' (📣 원 투 쓰리 포!) */
@@ -1331,6 +1370,7 @@
   }
 
   function playMix(from) {
+    if (tap.active) finishTap();          // 찍기 중이면 노래를 멈추고 찍은 것까지 확정합니다
     if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
     if (!state.items.length) { toast(cueWord() + '을 하나 이상 담아 주세요'); return; }
     if (!state.timeline || !(state.timeline.total > 0.2)) { toast('순서를 확인해 주세요'); return; }
@@ -1396,6 +1436,149 @@
     el.playerTitle.textContent = '미리 듣기';
     el.playBtn.textContent = '▶';
     el.stickyPlay.textContent = '▶ 미리 듣기';
+  }
+
+  /* ---------------------------------------------------------- v19: 🎙️ 노래 들으며 직접 찍기
+   * 노래를 재생하면서 현재 탭의 효과음 패드를 누르면
+   *  - 그 소리를 바로 들려주고(모니터링)
+   *  - 노래의 지금 위치(완성본 0:00 기준, 0.01초 단위)에 고정 시간 아이템으로 담습니다.
+   */
+  function tapSongDur() {
+    if (!state.track) return 0;
+    return Math.max(0, state.track.dur - (state.songStart || 0));
+  }
+
+  function tapNow() {
+    if (!state.track) return 0;
+    if (songPlayer) return Math.max(0, songPos() - (state.songStart || 0));
+    return Math.max(0, Math.min(tap.lastRel, tapSongDur()));
+  }
+
+  function monitorCue(cueId) {
+    var buf = cueCache[cueId];
+    if (!buf) { loadCue(cueId).catch(function () {}); return; }
+    try {
+      var ctx = ac();
+      ctx.resume();
+      var s = ctx.createBufferSource();
+      s.buffer = buf;
+      var g = ctx.createGain();
+      g.gain.value = 0.95;
+      s.connect(g); g.connect(ctx.destination);
+      s.start();
+    } catch (e) {}
+  }
+
+  function renderTapPads() {
+    if (!el.tapPads) return;
+    var cues = C.cuesInGroup(state.mode, state.group);
+    el.tapPads.innerHTML = '';
+    el.tapPads.classList.toggle('step-pads', state.mode === 'step' && state.group === 'step');
+    cues.forEach(function (cue) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tap-pad' + (cue.double ? ' x2' : '');
+      b.dataset.tapCue = cue.id;
+      b.title = cue.say;
+      b.setAttribute('aria-label', displayLabel(cue) + ' 찍기');
+      b.textContent = displayLabel(cue).replace(' 멘트', '');
+      el.tapPads.appendChild(b);
+    });
+    if (el.tapWord) el.tapWord.textContent = cueWord();
+  }
+
+  function preloadTapPads() {
+    if (!state.mode) return;
+    C.cuesInGroup(state.mode, state.group).forEach(function (cue) {
+      if (cueCache[cue.id] || cueLoading[cue.id]) return;
+      loadCue(cue.id).then(function () { if (tap.active) scheduleRecompute(); }).catch(function () {});
+    });
+  }
+
+  function updateTapCount() {
+    if (el.tapCount) el.tapCount.textContent = tap.taps + '개 찍음';
+  }
+
+  function tapLoop() {
+    if (!tap.active) return;
+    if (songPlayer) {
+      tap.lastRel = Math.max(0, songPos() - (state.songStart || 0));
+      el.tapStatus.textContent = '▶ 노래 재생 중 · 패드를 탁!';
+    } else if (tap.lastRel >= tapSongDur() - 0.05) {
+      el.tapStatus.textContent = '⏹ 노래가 끝났어요 · ↺ 다시 듣거나 찍기 완료';
+    } else {
+      el.tapStatus.textContent = '❚❚ 멈춤 · ↺ 처음부터 로 다시 재생';
+    }
+    el.tapElapsed.textContent = C.fmtSec2(tap.lastRel);
+    tap.raf = raf(tapLoop);
+  }
+
+  function startTapPlayback() {
+    if (!state.track) { toast('노래를 먼저 올려 주세요', true); return; }
+    tap.lastRel = 0;
+    playSong(state.songStart || 0, { minSongStart: true });
+    el.tapElapsed.textContent = C.fmtSec2(0);
+    el.tapStatus.textContent = '▶ 노래 재생 중 · 패드를 탁!';
+  }
+
+  function openTap() {
+    if (tap.active) return;
+    if (!state.track) { toast('노래를 먼저 올려 주세요', true); return; }
+    stopMix();
+    tap.active = true;
+    tap.taps = 0;
+    el.tapPanel.hidden = false;
+    el.tapOpen.hidden = true;
+    el.tapFeed.className = 'tap-feed idle';
+    el.tapFeed.textContent = '아직 찍은 게 없어요 · 패드를 누르면 그 시간(0.01초)에 바로 담겨요';
+    updateTapCount();
+    renderTapPads();
+    preloadTapPads();
+    startTapPlayback();
+    cancelAnimationFrame(tap.raf);
+    tap.raf = raf(tapLoop);
+    try { el.tapPanel.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+  }
+
+  function closeTap() {
+    if (!tap.active) return;
+    tap.active = false;
+    cancelAnimationFrame(tap.raf);
+    stopSong();
+    el.tapPanel.hidden = true;
+    el.tapOpen.hidden = false;
+  }
+
+  function finishTap() {
+    if (!tap.active) return;
+    var n = tap.taps;
+    closeTap();
+    recompute();
+    saveSettings();
+    if (n > 0) toast(n + '개 찍었어요 · 바로 ▶ 미리 듣기 / ⬇ 저장');
+    else toast('찍은 효과음이 없어요');
+  }
+
+  function tapCue(cueId) {
+    if (!tap.active) return;
+    var cue = C.cueById(state.mode, cueId);
+    if (!cue) return;
+    var t = C.roundSec2(tapNow());
+    monitorCue(cueId);
+    state.items.push({ cueId: cueId, beats: null, atSec: t });
+    if (!state.durations[cueId]) loadCue(cueId).then(recompute).catch(function () {});
+    tap.taps++;
+    tap.lastRel = t;
+    recompute();
+    saveSettings();
+    updateTapCount();
+    el.tapFeed.className = 'tap-feed';
+    el.tapFeed.textContent = '📍 ' + displayLabel(cue).replace(' 멘트', '') + ' · ' + C.fmtSec2(t) + ' 찍힘!';
+    var pad = el.tapPads.querySelector('[data-tap-cue="' + cueId + '"]');
+    if (pad) {
+      pad.classList.add('hit');
+      setTimeout(function () { pad.classList.remove('hit'); }, 140);
+    }
   }
 
   /* ---------------------------------------------------------- 저장 (렌더 + 인코딩) */
@@ -1575,6 +1758,7 @@
     if (!m) return;
     stopMix();
     stopSong();
+    closeTap();
     state.mode = mode;
     state.group = m.defaultGroup || (m.groups[1] ? m.groups[1].id : m.groups[0].id);
     state.playOffset = 0;
@@ -1606,7 +1790,13 @@
           .map(function (it) {
             /* 저장된 '카드별 구령'은 동작 카드에만 되살립니다 */
             var cue = C.cueById(mode, it.cueId);
-            var back = { cueId: it.cueId, beats: it.beats };
+            var back;
+            if (it.beats == null && it.atSec != null && isFinite(Number(it.atSec))) {
+              /* v19: 박자 해제(고정 시간) 카드는 고정 시각 그대로 되살립니다 */
+              back = { cueId: it.cueId, beats: null, atSec: C.roundSec2(it.atSec) };
+            } else {
+              back = { cueId: it.cueId, beats: it.beats };
+            }
             if (it.countIn && cue && !cue.kind && cue.id !== C.countCueId(mode)) back.countIn = true;
             return back;
           });
@@ -1673,6 +1863,7 @@
   function goHome() {
     stopMix();
     stopSong();
+    closeTap();
     $('viewStudio').hidden = true;
     $('viewHome').hidden = false;
     window.scrollTo(0, 0);
@@ -1855,8 +2046,23 @@
         return;
       }
       if (act === 'beats') {
-        state.items[i].beats = parseInt(btn.dataset.beats, 10);
+        var bi = state.items[i];
+        if (!bi) return;
+        var want = parseInt(btn.dataset.beats, 10);
+        var at = state.timeline && state.timeline.items[i] ? state.timeline.items[i].start : 0;
+        if (C.toggleItemBeats(bi, want, at) === 'fixed') {
+          /* v19: 선택된 박자 버튼을 한 번 더 누르면 해제 → 지금 시각에 고정 */
+          toast('⏱️ 박자 해제 · ' + C.fmtSec2(bi.atSec) + '에 고정했어요');
+        }
         recompute(); saveSettings();
+        return;
+      }
+      if (act === 'nudge') {
+        var ni = state.items[i];
+        if (!ni || ni.beats != null || !isFinite(Number(ni.atSec))) return;
+        C.nudgeItemSec(ni, parseFloat(btn.dataset.d));
+        recompute(); saveSettings();
+        toast('⏱️ ' + C.fmtSec2(ni.atSec) + ' 고정');
         return;
       }
       if (act === 'del') {
@@ -1884,6 +2090,22 @@
 
     /* 타임라인 — 길게 눌러 끌어 순서 바꾸기 */
     bindTimelineDrag();
+
+    /* v19: 노래 들으며 직접 찍기 */
+    el.tapOpen.addEventListener('click', openTap);
+    el.tapDone.addEventListener('click', finishTap);
+    el.tapReplay.addEventListener('click', startTapPlayback);
+    el.tapPads.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest('[data-tap-cue]');
+      if (!b) return;
+      e.preventDefault();
+      tapCue(b.dataset.tapCue);
+    });
+    el.tapPads.addEventListener('click', function (e) {
+      if (e.detail !== 0) return;     // 키보드 Enter·Space 로 누른 경우만
+      var b = e.target.closest('[data-tap-cue]');
+      if (b) tapCue(b.dataset.tapCue);
+    });
 
     /* 여운 · 페이드 · 덕킹 */
     el.tailMinus.addEventListener('click', function () { state.tail = Math.max(0, state.tail - 1); recompute(); saveSettings(); });
@@ -2000,6 +2222,9 @@
       startInput: $('startInput'), usePos: $('usePos'), songRewind: $('songRewind'), songPlay: $('songPlay'), songSeek: $('songSeek'), songTime: $('songTime'),
       groupTabs: $('groupTabs'), quickCues: $('quickCues'), cuePalette: $('cuePalette'), paletteTitle: $('paletteTitle'), addAllBtn: $('addAllBtn'),
       timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), timelineTip: $('tlTip'), clearList: $('clearList'),
+      tapOpen: $('tapOpen'), tapPanel: $('tapPanel'), tapStatus: $('tapStatus'), tapElapsed: $('tapElapsed'),
+      tapReplay: $('tapReplay'), tapDone: $('tapDone'), tapPads: $('tapPads'), tapFeed: $('tapFeed'),
+      tapCount: $('tapCount'), tapWord: $('tapWord'),
       sumTotal: $('sumTotal'), sumCues: $('sumCues'), sumFade: $('sumFade'),
       tailMinus: $('tailMinus'), tailPlus: $('tailPlus'), tailVal: $('tailVal'),
       fadeMinus: $('fadeMinus'), fadePlus: $('fadePlus'), fadeVal: $('fadeVal'),
@@ -2039,6 +2264,10 @@
     renderMix: renderMix,
     recompute: recompute,
     save: save,
+    openTap: openTap,
+    finishTap: finishTap,
+    tapCue: tapCue,
+    tapState: function () { return { active: tap.active, taps: tap.taps, lastRel: tap.lastRel }; },
     /* 재생 중 노래 볼륨이 실제로 반영됐는지 확인하는 창구 */
     mixVolume: function () { return mixer && mixer.volume ? mixer.volume.gain.value : null; },
     waveInfo: function () {

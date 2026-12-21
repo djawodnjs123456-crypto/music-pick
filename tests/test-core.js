@@ -542,6 +542,112 @@
   near('1.255초짜리 무릎×2는 1박(0.5초) 칸보다 길어 끝까지 총 길이에 포함',
     C.computeTimeline({ bpm: 120, start: 0, items: [{ cueId: 's09', beats: 1 }], cueDur: { s09: 1.255 }, tail: 3, fade: 3, audioDur: 0 }).programEnd, 1.255);
 
+  /* 🎙️ v19: 박자 토글 해제(고정 시간 atSec) · 노래 들으며 직접 찍기 */
+  section('박자 해제(고정 시간) · 직접 찍기 (v19)');
+
+  eq('고정 시간 표기 12.34초', C.fmtSec2(12.34), '12.34초');
+  eq('고정 시간 표기 5 → 5.00초', C.fmtSec2(5), '5.00초');
+  eq('고정 시간 표기 0 → 0.00초', C.fmtSec2(0), '0.00초');
+  eq('고정 시간 표기 65.5 → 1:05.50', C.fmtSec2(65.5), '1:05.50');
+  near('0.01초 반올림', C.roundSec2(12.346), 12.35);
+  near('0.01초 내림 반올림', C.roundSec2(12.344), 12.34);
+  near('음수는 0으로', C.roundSec2(-3), 0);
+  ok('고정 아이템 판별: beats null + atSec', C.isFixedItem({ cueId: 's02', beats: null, atSec: 12.34 }) === true);
+  ok('박자 아이템은 고정 아님', C.isFixedItem({ cueId: 's02', beats: 4, atSec: 12.34 }) === false);
+  ok('atSec 없는 카드는 고정 아님', C.isFixedItem({ cueId: 's02', beats: null }) === false);
+
+  /* 박자 버튼 토글: 같은 박자를 한 번 더 누르면 해제(고정 시간) */
+  var tog = { cueId: 's02', beats: 16 };
+  eq('선택된 16박을 한 번 더 누르면 → fixed', C.toggleItemBeats(tog, 16, 12.346), 'fixed');
+  ok('해제된 카드는 beats null · atSec 12.35(0.01초 반올림)', tog.beats === null && tog.atSec === 12.35, tog);
+  eq('고정 카드에서 4박을 누르면 → beats 복귀', C.toggleItemBeats(tog, 4, 99), 'beats');
+  ok('복귀하면 beats 4 · atSec 제거', tog.beats === 4 && tog.atSec === undefined, tog);
+  eq('다른 박자(8박)를 누르면 박자만 바뀜', C.toggleItemBeats(tog, 8, 0), 'beats');
+  eq('8박으로 변경됨', tog.beats, 8);
+  eq('8박을 한 번 더 누르면 해제', C.toggleItemBeats(tog, 8, 3.5), 'fixed');
+  ok('해제 시 atSec 3.5', tog.beats === null && tog.atSec === 3.5, tog);
+  var tog2 = { cueId: 's02', beats: null, atSec: 10 };
+  eq('고정 카드에서 2박을 누르면 박자 모드로 복귀', C.toggleItemBeats(tog2, 2, 99), 'beats');
+  ok('복귀 후 beats 2 · atSec 없음', tog2.beats === 2 && !('atSec' in tog2), tog2);
+
+  /* 미세 조절 -0.1초 / +0.1초 */
+  var nud = { cueId: 's02', beats: null, atSec: 12.34 };
+  C.nudgeItemSec(nud, 0.1);
+  near('+0.1초 → 12.44', nud.atSec, 12.44);
+  C.nudgeItemSec(nud, -0.1);
+  C.nudgeItemSec(nud, -0.1);
+  near('0.1초 두 번 빼면 12.24', nud.atSec, 12.24);
+  var nud0 = { cueId: 's02', beats: null, atSec: 0.05 };
+  C.nudgeItemSec(nud0, -0.1);
+  near('0 아래로는 내려가지 않음 (0)', nud0.atSec, 0);
+  var nudBeat = { cueId: 's02', beats: 4 };
+  C.nudgeItemSec(nudBeat, 0.1);
+  ok('박자 카드는 미세 조절해도 그대로', nudBeat.beats === 4 && nudBeat.atSec === undefined, nudBeat);
+
+  var fixedTl = C.computeTimeline({
+    bpm: 120, start: 6, items: [{ cueId: 's02', beats: null, atSec: 12.34 }],
+    cueDur: { s02: 0.30 }, tail: 3, fade: 3, audioDur: 0
+  });
+  near('고정 아이템은 누른 시각 그대로 (12.34초)', fixedTl.items[0].start, 12.34);
+  ok('고정 아이템은 fixed · beats null', fixedTl.items[0].fixed === true && fixedTl.items[0].beats === null);
+  near('고정 아이템 소리 끝 = 12.34 + 0.30', fixedTl.items[0].voiceEnd, 12.64);
+  near('고정 아이템은 박자 칸 0', fixedTl.items[0].slot, 0);
+  near('덕킹 창이 고정 시각에서 시작', fixedTl.cueWindows[0].start, 12.34);
+  near('여운은 고정 아이템 소리가 끝난 뒤부터', fixedTl.anchor, 12.64);
+  near('총 길이 = 12.64 + 여운3 + 페이드3', fixedTl.total, 18.64);
+  near('음수 고정 시각은 0으로', C.computeTimeline({ bpm: 120, start: 6, items: [{ cueId: 's02', beats: null, atSec: -2 }], cueDur: { s02: 0.3 }, tail: 0, fade: 0 }).items[0].start, 0);
+
+  /* 박자 아이템 뒤 고정 아이템 → 고정 시각 그대로, 다음 박자 아이템은 소리 끝 이후에서 이어짐 */
+  var mixTl = C.computeTimeline({
+    bpm: 120, start: 6,
+    items: [
+      { cueId: 'st_count', beats: 4 },
+      { cueId: 's02', beats: null, atSec: 9.20 },
+      { cueId: 's03', beats: 8 }
+    ],
+    cueDur: { st_count: 1.8, s02: 0.3, s03: 0.48 }, tail: 3, fade: 3, audioDur: 0
+  });
+  eq('섞여도 시각 순서: st_count → s02 → s03', mixTl.items.map(function (x) { return x.cueId; }), ['st_count', 's02', 's03']);
+  near('첫 박자 아이템은 시작 시간 6초', mixTl.items[0].start, 6);
+  near('고정 아이템은 9.20초 그대로', mixTl.items[1].start, 9.20);
+  near('다음 박자 아이템은 고정 소리 끝(9.5초)에서 이어짐', mixTl.items[2].start, 9.50);
+  near('srcIndex로 원래 순서를 남김', mixTl.items[2].srcIndex, 2);
+
+  /* 박자만 바뀌어도 고정 아이템은 절대 시각 그대로 */
+  var fixedAbsA = C.computeTimeline({
+    bpm: 120, start: 6,
+    items: [{ cueId: 'w01', beats: 16 }, { cueId: 'w02', beats: null, atSec: 14.00 }, { cueId: 'w03', beats: 16 }],
+    cueDur: { w01: 1.5, w02: 1.5, w03: 1.5 }, tail: 3, fade: 3, audioDur: 0
+  });
+  var fixedAbsB = C.computeTimeline({
+    bpm: 120, start: 6,
+    items: [{ cueId: 'w01', beats: 4 }, { cueId: 'w02', beats: null, atSec: 14.00 }, { cueId: 'w03', beats: 16 }],
+    cueDur: { w01: 1.5, w02: 1.5, w03: 1.5 }, tail: 3, fade: 3, audioDur: 0
+  });
+  near('앞 카드 박자를 바꿔도 고정 카드는 14.00초 그대로 (A)', fixedAbsA.items[1].start, 14);
+  near('앞 카드 박자를 바꿔도 고정 카드는 14.00초 그대로 (B)', fixedAbsB.items[1].start, 14);
+  near('A: 셋째 박자 카드는 고정 소리 끝 15.5초', fixedAbsA.items[2].start, 15.5);
+  near('B: 셋째 박자 카드도 고정 소리 끝 15.5초', fixedAbsB.items[2].start, 15.5);
+
+  /* 입력 순서와 시각이 어긋나면 시간순으로 정렬 */
+  var unsortedTl = C.computeTimeline({
+    bpm: 120, start: 0,
+    items: [{ cueId: 's02', beats: null, atSec: 12.34 }, { cueId: 's03', beats: null, atSec: 5.50 }, { cueId: 's01', beats: null, atSec: 8.00 }],
+    cueDur: { s01: 0.3, s02: 0.3, s03: 0.3 }, tail: 0, fade: 0, audioDur: 0
+  });
+  eq('고정 아이템은 시간순으로 정렬 (5.50 → 8.00 → 12.34)',
+    unsortedTl.items.map(function (x) { return x.start; }), [5.5, 8, 12.34]);
+  eq('정렬해도 srcIndex로 원래 순서를 알 수 있음',
+    unsortedTl.items.map(function (x) { return x.srcIndex; }), [1, 2, 0]);
+
+  /* 고정 아이템 + 카드별 구령(countIn) */
+  var fixedCountTl = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 'w01', beats: null, atSec: 10, countIn: true }],
+    cueDur: { w01: 1.5, w_count: 2.157 }, countCueId: 'w_count', tail: 0, fade: 0
+  });
+  near('고정 카드의 카드별 구령도 이름 뒤 0.12초', fixedCountTl.items[0].countAt, 10 + 1.5 + 0.12);
+  ok('고정 카드는 tight 경고 없음', fixedCountTl.items[0].tight === undefined);
+
   /* ---------------------------------------------------------- 결과 */
   var passed = results.filter(function (r) { return r.section || r.pass; }).length;
   var failed = results.filter(function (r) { return !r.section && !r.pass; });

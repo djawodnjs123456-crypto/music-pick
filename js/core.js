@@ -290,6 +290,58 @@
     return Number(sec) * clamp(bpm, 30, 300) / 60;
   }
 
+  /* v19: 박자 해제(고정 시간) 아이템 — beats가 없고 atSec(초)만 있는 카드 */
+  function isFixedItem(it) {
+    return !!it && it.beats == null && it.atSec != null && isFinite(Number(it.atSec));
+  }
+
+  /** 초를 소수 둘째 자리(0.01초)까지 반올림 — 고정 시간은 0 이상 */
+  function roundSec2(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return 0;
+    return Math.round(Math.max(0, n) * 100) / 100;
+  }
+
+  /** 고정 시간 표기: 12.34초 (1분 넘으면 1:05.34) */
+  function fmtSec2(sec) {
+    sec = Number(sec);
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var r = Math.round(sec * 100) / 100;
+    if (r < 60) return r.toFixed(2) + '초';
+    var m = Math.floor(r / 60);
+    var s = r - m * 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
+  }
+
+  /**
+   * 타임라인 카드의 박자 버튼 토글 (v19)
+   *  - 이미 같은 박자가 선택돼 있으면 → 해제: beats=null, atSec=현재 배치 시각(0.01초)
+   *  - 다른 박자를 누르면 → 그 박자로 바뀜 (atSec 제거)
+   *  - 고정 시간 카드에서 박자를 누르면 → 박자 모드로 복귀 (atSec 제거)
+   * @returns {string} 'fixed' | 'beats'
+   */
+  function toggleItemBeats(it, wantBeats, currentStart) {
+    if (!it) return 'beats';
+    var b = normalizeBeats(wantBeats);
+    if (!isFixedItem(it) && normalizeBeats(it.beats) === b) {
+      it.beats = null;
+      it.atSec = roundSec2(currentStart);
+      return 'fixed';
+    }
+    it.beats = b;
+    delete it.atSec;
+    return 'beats';
+  }
+
+  /** 고정 시간 카드의 미세 조절 (-0.1초 / +0.1초) — 0 아래로는 내려가지 않음 */
+  function nudgeItemSec(it, delta) {
+    if (!it || !isFixedItem(it)) return it;
+    var d = Number(delta);
+    if (!isFinite(d)) d = 0;
+    it.atSec = roundSec2(Math.max(0, Number(it.atSec) + d));
+    return it;
+  }
+
   /**
    * 노래 시작 위치(트림 시작점) 보정
    *  - 0 이상 `곡 길이 - 2초` 이하로 맞춥니다. (마지막 2초는 남겨 둡니다)
@@ -307,10 +359,12 @@
   /**
    * 타임라인 계산
    * @param {Object} o
-   *   bpm, start(초), items[{cueId,beats,countIn}], cueDur{cueId:초}, tail(여운 초), fade(페이드 초),
+   *   bpm, start(초), items[{cueId,beats,countIn} | {cueId,beats:null,atSec}], cueDur{cueId:초}, tail(여운 초), fade(페이드 초),
    *   audioDur(원곡 길이), songStart(원곡에서 잘라 낸 시작 위치·초)
    *   countCueId — 카드별 구령 음성 id (w_count / r_count). 없으면 countIn은 무시됩니다.
    *   ※ 모든 시각(start·item·total)은 **잘린 완성본 노래의 0:00 기준**입니다.
+   *   ※ v19: beats가 없고 atSec이 있는 아이템은 그 절대 시각(초)에 고정합니다.
+   *          결과 items는 시각 순서대로 정렬되며 srcIndex(원래 순서)를 남깁니다.
    * @returns {Object} {items, programEnd, anchor, fadeStart, fadeEnd, total, cueWindows, overrun,
    *                   countCueId, countDur, audioDur, songStart, songDur}
    */
@@ -334,30 +388,58 @@
     var out = [];
     for (var i = 0; i < items.length; i++) {
       var it = items[i] || {};
-      var beats = normalizeBeats(it.beats);
-      var slot = beats * beatSec;
       var dur = Number(cueDur[it.cueId]) > 0 ? Number(cueDur[it.cueId]) : 0;
-      var rec = {
-        cueId: it.cueId,
-        beats: beats,
-        start: t,
-        slot: slot,
-        end: t + slot,
-        voiceEnd: t + dur,
-        voiceDur: dur
-      };
+      var rec;
+      if (isFixedItem(it)) {
+        /* v19: 박자 해제(고정 시간) — 내가 누른/고정한 시각(atSec)에 그대로 둡니다 */
+        var at = roundSec2(it.atSec);
+        rec = {
+          cueId: it.cueId,
+          beats: null,
+          fixed: true,
+          atSec: at,
+          start: at,
+          slot: 0,
+          end: at,
+          voiceEnd: at + dur,
+          voiceDur: dur,
+          srcIndex: i
+        };
+      } else {
+        var beats = normalizeBeats(it.beats);
+        var slot = beats * beatSec;
+        rec = {
+          cueId: it.cueId,
+          beats: beats,
+          start: t,
+          slot: slot,
+          end: t + slot,
+          voiceEnd: t + dur,
+          voiceDur: dur,
+          srcIndex: i
+        };
+        t += slot;
+      }
       /* 카드별 📣 구령 — 동작 이름이 끝난 뒤 0.12초 쉬고 이어서 '원! 투! 쓰리! 포!'
          (박자는 그대로 두고, 두 목소리가 이 카드 안에서 나갑니다) */
       if (it.countIn && countDur > 0 && it.cueId !== countId) {
         rec.countIn = true;
-        rec.countAt = t + dur + COUNT_GAP;
+        rec.countAt = rec.start + dur + COUNT_GAP;
         rec.countDur = countDur;
         rec.countEnd = rec.countAt + countDur;
-        rec.voiceEnd = Math.max(t + dur, rec.countEnd);
-        if (rec.voiceEnd > t + slot + 1e-6) rec.tight = true;   // 박자보다 길어 다음 동작과 겹침
+        rec.voiceEnd = Math.max(rec.voiceEnd, rec.countEnd);
+        if (!rec.fixed && rec.voiceEnd > rec.start + rec.slot + 1e-6) rec.tight = true;   // 박자보다 길어 다음 동작과 겹침
       }
+      /* 고정 시간 아이템 뒤의 상대 박자 아이템은 이 소리가 끝난 시점 이후에서 이어집니다 */
+      if (rec.fixed && rec.voiceEnd > t) t = rec.voiceEnd;
       out.push(rec);
-      t += slot;
+    }
+
+    /* 고정 시간 아이템이 섞여도 타임라인·믹싱은 시각 순서대로 (같은 시각이면 원래 순서) */
+    if (out.length > 1) {
+      out.sort(function (a, b) {
+        return (a.start - b.start) || (a.srcIndex - b.srcIndex);
+      });
     }
 
     if (!out.length) {
@@ -847,6 +929,11 @@
     normalizeBeats: normalizeBeats,
     beatsToSeconds: beatsToSeconds,
     secondsToBeats: secondsToBeats,
+    isFixedItem: isFixedItem,
+    roundSec2: roundSec2,
+    fmtSec2: fmtSec2,
+    toggleItemBeats: toggleItemBeats,
+    nudgeItemSec: nudgeItemSec,
     computeTimeline: computeTimeline,
     mergeWindows: mergeWindows,
     buildDuckEnvelope: buildDuckEnvelope,

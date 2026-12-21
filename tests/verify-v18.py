@@ -2,7 +2,7 @@
 """🎵 뮤직픽 v18 검증 — 스텝트레이닝 ×2 효과음 7개(무릎×2 등) + 타임라인 1·2박
 
 1) tests/index.html 단위 테스트(v18 박자 1·2박 · ×2 14개 테스트 포함) 전부 통과
-2) 모바일(390×844) 홈: 3번째 카드 '효과음 29개' · '스텝트레이닝 14' · Patch 1.0.18 · 가로 넘침 0
+2) 모바일(390×844) 홈: 3번째 카드 '효과음 29개' · '스텝트레이닝 14' · Patch 1.0.19 · 가로 넘침 0
 3) 스텝트레이닝 탭: 효과음 버튼 14개(1개 │ ×2 두 칸 짝 정렬) · 이름 {바람,무릎 빡,발차기,손날,슉 피하기,주먹,킥}×2
 4) 타임라인 카드 박자 버튼 1·2·4·8·16·32 (390·360px에서 카드 밖으로 넘치지 않음)
    → 1박·2박으로 줄이면 다음 카드 시각이 0.5초·1초씩 당겨짐 · 무릎×2는 1박 칸보다 길어도 끝까지 재생
@@ -180,7 +180,7 @@ def main():
         check("모바일: 3번째 카드가 맨 아래 전체 폭",
               len(mboxes) == 3 and mboxes[2][1] > mboxes[1][1] and mboxes[2][2] == mboxes[0][2], mboxes)
         patch = page.inner_text("#patchRefresh")
-        check("패치 배지 Patch 1.0.18", "Patch 1.0.18" in patch, patch)
+        check("패치 배지 Patch 1.0.19", "Patch 1.0.19" in patch, patch)
         scroll_h = page.evaluate("() => ({ sh: document.documentElement.scrollHeight, ih: window.innerHeight })")
         check("390×844에서 홈 3카드·배지가 한 화면에 보임", scroll_h["sh"] <= scroll_h["ih"] + 2, scroll_h)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-home-%s.png" % TAG), full_page=True)
