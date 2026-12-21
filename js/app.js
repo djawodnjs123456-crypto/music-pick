@@ -38,7 +38,9 @@
   var AC = null;
   var mixer = null;           // { sources:[], master, startedAt, from, raf, playing }
   var songPlayer = null;      // { src, startedAt, from, raf, playing }
-  var tap = { active: false, taps: 0, raf: 0, lastRel: 0 };   // v19: 🎙️ 노래 들으며 직접 찍기
+  var tap = { active: false, taps: 0, raf: 0, lastRel: 0, dragging: false, dragEnded: false };   // v19: 🎙️ 노래 들으며 직접 찍기 · v20: 재생 바/이동
+  var tapSeekTimer = 0;
+  var tapLog = [];            // v20 검증용: 예약·즉시재생·취소 기록 (최근 160개)
 
   /* ---------------------------------------------------------- utils */
   function ac() {
@@ -1139,8 +1141,67 @@
   }
 
   /* ---------------------------------------------------------- 노래 미리 듣기 (원곡) */
+  function cancelSongCues(sp) {
+    /* v20: 노래 재생과 함께 예약해 둔 찍기 효과음·구령을 모두 취소 (이동·일시정지·끝) */
+    var bus = sp && sp.cueBus;
+    if (!bus) return;
+    try { bus.gain.gain.cancelScheduledValues(0); } catch (e) {}
+    try { bus.gain.gain.setValueAtTime(0, ac().currentTime); } catch (e) { try { bus.gain.gain.value = 0; } catch (e2) {} }
+    var list = bus.list || [];
+    list.forEach(function (s) {
+      try { s.stop(0); } catch (e) {}
+      try { s.disconnect(); } catch (e) {}
+    });
+    try { bus.gain.disconnect(); } catch (e) {}
+    sp.cueBus = null;
+    if (list.length) tapLogAdd({ kind: 'cancel', n: list.length });
+  }
+
+  function tapLogAdd(rec) {
+    rec.t = Math.round(now() * 1000) / 1000;
+    tapLog.push(rec);
+    if (tapLog.length > 160) tapLog.splice(0, tapLog.length - 160);
+  }
+
+  /* 노래가 rel(노래 시작 위치 songStart 기준 0:00)에서 출발할 때
+   * 타임라인의 효과음·구령(카드별 📣 구령 포함)을 그 시각에 맞춰 함께 예약합니다.
+   *  · rel 이후(오차 0.03초 포함)의 것만 예약합니다.
+   *  · 패드로 방금 누른 소리는 monitorCue 가 즉시 들려주고, 여기서 다시 예약하지 않습니다. */
+  function scheduleSongCues(sp, ctx, t0, rel) {
+    if (!tap.active) return;
+    var tl = state.timeline;
+    if (!tl || !tl.items || !tl.items.length) return;
+    var bus = ctx.createGain();
+    bus.gain.value = 0.95;
+    bus.connect(ctx.destination);
+    sp.cueBus = { gain: bus, list: [] };
+    var countId = tl.countCueId;
+    tl.items.forEach(function (rec) {
+      var voices = [];
+      if (rec.start >= rel - 0.03) voices.push({ at: rec.start, buf: cueCache[rec.cueId], kind: 'cue', cueId: rec.cueId });
+      if (rec.countIn && rec.countAt != null && rec.countAt >= rel - 0.03 && rec.cueId !== countId && countId) {
+        voices.push({ at: rec.countAt, buf: cueCache[countId], kind: 'count', cueId: countId });
+      }
+      voices.forEach(function (v) {
+        if (!v.buf) return;
+        var when = t0 + (v.at - rel);
+        if (when < ctx.currentTime) when = ctx.currentTime + 0.002;
+        var s = ctx.createBufferSource();
+        s.buffer = v.buf;
+        s.connect(bus);
+        try { s.start(when); } catch (e) { return; }
+        sp.cueBus.list.push(s);
+        var entry = { cueId: v.cueId, kind: v.kind, rel: Math.round(v.at * 100) / 100,
+          delay: Math.round((v.at - rel) * 1000) / 1000 };
+        sp.cueSched.push(entry);
+        tapLogAdd({ kind: 'sched', cueId: v.cueId, vkind: v.kind, rel: entry.rel, delay: entry.delay });
+      });
+    });
+  }
+
   function stopSong() {
     if (songPlayer) {
+      cancelSongCues(songPlayer);
       try { songPlayer.src.stop(); } catch (e) {}
       cancelAnimationFrame(songPlayer.raf);
       songPlayer = null;
@@ -1183,14 +1244,20 @@
       offset = Math.min(state.songStart, Math.max(0, state.track.dur - 0.05));
     }
     src.start(t0, offset);
-    songPlayer = { src: src, startedAt: t0, from: offset, raf: 0 };
+    songPlayer = { src: src, startedAt: t0, from: offset, raf: 0, cueBus: null, cueSched: [] };
+    /* v20: 찍기 모드에서 노래를 틀면 이미 찍어 둔 효과음·구령도 그 시각에 함께 들려줍니다 */
+    if (tap.active) scheduleSongCues(songPlayer, ctx, t0, offset - (state.songStart || 0));
     songPlayerOffset = offset;
     el.songPlay.textContent = '❚❚';
     (function loop() {
       if (!songPlayer) return;
       var pos = songPos();
       updateSongSeekUI(pos);
-      if (pos >= state.track.dur - 0.02) { stopSong(); return; }
+      if (pos >= state.track.dur - 0.02) {
+        if (tap.active) tap.lastRel = tapSongDur();   // v20: 끝 위치를 정확히 기억 (끝난 상태 표시)
+        stopSong();
+        return;
+      }
       songPlayer.raf = raf(loop);
     })();
   }
@@ -1198,8 +1265,10 @@
   function toggleSong() {
     if (songPlayer) {
       songPlayerOffset = songPos();
+      if (tap.active) tap.lastRel = C.clamp(songPos() - (state.songStart || 0), 0, tapSongDur());
       stopSong();
       updateSongSeekUI(songPlayerOffset);
+      if (tap.active) updateTapSeekUI();
     } else {
       playSong(songPlayerOffset >= (state.track ? state.track.dur - 0.2 : 0)
         ? state.songStart || 0
@@ -1442,6 +1511,8 @@
    * 노래를 재생하면서 현재 탭의 효과음 패드를 누르면
    *  - 그 소리를 바로 들려주고(모니터링)
    *  - 노래의 지금 위치(완성본 0:00 기준, 0.01초 단위)에 고정 시간 아이템으로 담습니다.
+   * v20: 재생 바(슬라이더) · ⏪ -5초 · ▶️ 재생/⏸ 일시정지 · ⏩ +5초
+   *      + 노래를 재생할 때 이미 찍어 둔 효과음도 그 시각에 함께 들려줍니다.
    */
   function tapSongDur() {
     if (!state.track) return 0;
@@ -1450,8 +1521,141 @@
 
   function tapNow() {
     if (!state.track) return 0;
+    if (tap.dragging) return Math.max(0, Math.min(tap.lastRel, tapSongDur()));
     if (songPlayer) return Math.max(0, songPos() - (state.songStart || 0));
     return Math.max(0, Math.min(tap.lastRel, tapSongDur()));
+  }
+
+  function tapCurRel() {
+    var max = tapSongDur();
+    var rel = tap.dragging ? tap.lastRel : (songPlayer ? songPos() - (state.songStart || 0) : tap.lastRel);
+    return C.clamp(Number(rel) || 0, 0, max);
+  }
+
+  /* 완성본 기준 상대 시각 rel(0:00 = songStart) → 원곡 절대 시각 */
+  function tapAbs(rel) {
+    var max = Math.max(0, state.track ? state.track.dur - 0.05 : 0);
+    return C.clamp((state.songStart || 0) + rel, 0, max);
+  }
+
+  /* 0:00.00 ~ 1:10.00 표기 (재생 바 양쪽 시각) */
+  function tapFmtSeek(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    var r = Math.round(sec * 100) / 100;
+    var m = Math.floor(r / 60);
+    var s = r - m * 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
+  }
+
+  function updateTapSeekUI() {
+    if (!el.tapSeek) return;
+    var max = tapSongDur();
+    var rel = C.clamp(tap.lastRel || 0, 0, max);
+    var pct = max > 0 ? rel / max * 100 : 0;
+    if (!tap.dragging) el.tapSeek.value = String(Math.round(pct * 10));
+    el.tapSeek.style.setProperty('--p', pct + '%');
+    if (el.tapCur) el.tapCur.textContent = tapFmtSeek(rel);
+    if (el.tapDur) el.tapDur.textContent = tapFmtSeek(max);
+    if (el.tapElapsed) el.tapElapsed.textContent = C.fmtSec2(rel);
+    if (el.tapPlay) el.tapPlay.textContent = songPlayer ? '⏸ 일시정지' : '▶️ 재생';
+  }
+
+  /* 슬라이더 끌기: 재생 중이면 잠깐 뒤 그 위치에서 다시 재생(예약 재배치), 멈춤이면 위치만 옮깁니다 */
+  function tapSeekTo(rel, opts) {
+    if (!state.track) return 0;
+    opts = opts || {};
+    var max = tapSongDur();
+    rel = C.roundSec2(C.clamp(Number(rel) || 0, 0, max));
+    var wasPlaying = !!songPlayer;
+    tap.lastRel = rel;
+    songPlayerOffset = tapAbs(rel);
+    updateSongSeekUI(songPlayerOffset);
+    updateTapSeekUI();
+    if (wasPlaying) {
+      clearTimeout(tapSeekTimer);
+      if (opts.debounce) {
+        tapSeekTimer = setTimeout(function () {
+          if (!tap.active || !songPlayer) return;
+          if (tap.lastRel >= tapSongDur() - 0.02) { stopSong(); return; }
+          playSong(tapAbs(tap.lastRel), { minSongStart: true });
+        }, 70);
+      } else if (rel >= max - 0.02) {
+        stopSong();
+      } else {
+        playSong(songPlayerOffset, { minSongStart: true });
+      }
+    }
+    return rel;
+  }
+
+  /* 슬라이더에서 손을 떼면: 끝난 상태였다면 그 위치부터 바로 이어서 재생 */
+  function tapSeekCommit(rel, wasEnded) {
+    if (!state.track) return 0;
+    var max = tapSongDur();
+    rel = C.roundSec2(C.clamp(Number(rel) || 0, 0, max));
+    clearTimeout(tapSeekTimer);
+    var playing = !!songPlayer;
+    tap.dragging = false;
+    tap.lastRel = rel;
+    songPlayerOffset = tapAbs(rel);
+    updateSongSeekUI(songPlayerOffset);
+    if (playing) {
+      if (rel >= max - 0.02) stopSong();
+      else playSong(songPlayerOffset, { minSongStart: true });
+    } else if (wasEnded && rel < max - 0.02) {
+      playSong(songPlayerOffset, { minSongStart: true });
+    }
+    updateTapSeekUI();
+    return rel;
+  }
+
+  /* ⏪ -5초 / ⏩ +5초 — 재생 중·끝난 직후에는 그 자리에서 바로 다시 재생, 멈춤 상태면 위치만 이동 */
+  function tapStepBy(delta) {
+    if (!state.track) { toast('노래를 먼저 올려 주세요', true); return 0; }
+    var max = tapSongDur();
+    var cur = tapCurRel();
+    var wasPlaying = !!songPlayer;
+    var wasEnded = !wasPlaying && tap.lastRel >= max - 0.05;
+    var target = C.roundSec2(C.clamp(cur + delta, 0, max));
+    tap.dragging = false;
+    tap.lastRel = target;
+    songPlayerOffset = tapAbs(target);
+    updateSongSeekUI(songPlayerOffset);
+    clearTimeout(tapSeekTimer);
+    if (wasPlaying || wasEnded) {
+      if (target >= max - 0.02) stopSong();
+      else playSong(songPlayerOffset, { minSongStart: true });
+    }
+    updateTapSeekUI();
+    return target;
+  }
+
+  /* ▶️ 재생 / ⏸ 일시정지 */
+  function tapTogglePlayback() {
+    if (!state.track) { toast('노래를 먼저 올려 주세요', true); return; }
+    var max = tapSongDur();
+    clearTimeout(tapSeekTimer);
+    tap.dragging = false;
+    if (songPlayer) {
+      var rel = C.roundSec2(C.clamp(songPos() - (state.songStart || 0), 0, max));
+      songPlayerOffset = tapAbs(rel);
+      stopSong();                       // 예약된 효과음도 함께 취소
+      tap.lastRel = rel;
+      updateTapSeekUI();
+      el.tapStatus.textContent = '❚❚ 일시정지 · ▶ 재생으로 이어 찍기';
+      return;
+    }
+    var startRel = tap.lastRel;
+    if (startRel >= max - 0.05) startRel = 0;       // 끝난 뒤 ▶ 재생 → 처음부터
+    startRel = C.roundSec2(C.clamp(startRel, 0, max));
+    tap.lastRel = startRel;
+    songPlayerOffset = tapAbs(startRel);
+    updateSongSeekUI(songPlayerOffset);
+    if (startRel < max - 0.02) {
+      playSong(songPlayerOffset, { minSongStart: true });
+      el.tapStatus.textContent = '▶ 노래 재생 중 · 패드를 탁!';
+    }
+    updateTapSeekUI();
   }
 
   function monitorCue(cueId) {
@@ -1466,6 +1670,7 @@
       g.gain.value = 0.95;
       s.connect(g); g.connect(ctx.destination);
       s.start();
+      tapLogAdd({ kind: 'monitor', cueId: cueId, rel: C.roundSec2(tapNow()) });
     } catch (e) {}
   }
 
@@ -1501,24 +1706,28 @@
 
   function tapLoop() {
     if (!tap.active) return;
-    if (songPlayer) {
-      tap.lastRel = Math.max(0, songPos() - (state.songStart || 0));
-      el.tapStatus.textContent = '▶ 노래 재생 중 · 패드를 탁!';
-    } else if (tap.lastRel >= tapSongDur() - 0.05) {
-      el.tapStatus.textContent = '⏹ 노래가 끝났어요 · ↺ 다시 듣거나 찍기 완료';
-    } else {
-      el.tapStatus.textContent = '❚❚ 멈춤 · ↺ 처음부터 로 다시 재생';
+    var max = tapSongDur();
+    if (!tap.dragging) {
+      if (songPlayer) tap.lastRel = C.clamp(songPos() - (state.songStart || 0), 0, max);
+      else if (tap.lastRel >= max - 0.05) tap.lastRel = max;
     }
-    el.tapElapsed.textContent = C.fmtSec2(tap.lastRel);
+    if (songPlayer) el.tapStatus.textContent = '▶ 노래 재생 중 · 패드를 탁!';
+    else if (tap.lastRel >= max - 0.05) el.tapStatus.textContent = '⏹ 노래가 끝났어요 · ⏪ -5초 또는 바를 끌어 이어 찍기';
+    else el.tapStatus.textContent = '❚❚ 일시정지 · ▶ 재생으로 이어 찍기';
+    updateTapSeekUI();
     tap.raf = raf(tapLoop);
   }
 
   function startTapPlayback() {
     if (!state.track) { toast('노래를 먼저 올려 주세요', true); return; }
+    clearTimeout(tapSeekTimer);
+    tap.dragging = false;
     tap.lastRel = 0;
-    playSong(state.songStart || 0, { minSongStart: true });
-    el.tapElapsed.textContent = C.fmtSec2(0);
+    songPlayerOffset = tapAbs(0);
+    updateSongSeekUI(songPlayerOffset);
+    playSong(songPlayerOffset, { minSongStart: true });
     el.tapStatus.textContent = '▶ 노래 재생 중 · 패드를 탁!';
+    updateTapSeekUI();
   }
 
   function openTap() {
@@ -1527,6 +1736,8 @@
     stopMix();
     tap.active = true;
     tap.taps = 0;
+    tap.dragging = false;
+    tap.dragEnded = false;
     el.tapPanel.hidden = false;
     el.tapOpen.hidden = true;
     el.tapFeed.className = 'tap-feed idle';
@@ -1534,6 +1745,8 @@
     updateTapCount();
     renderTapPads();
     preloadTapPads();
+    /* 이미 담아 둔 효과음도 노래와 함께 들려줄 수 있게 미리 받아 둡니다 */
+    state.items.forEach(function (it) { if (it && it.cueId) loadCue(it.cueId).catch(function () {}); });
     startTapPlayback();
     cancelAnimationFrame(tap.raf);
     tap.raf = raf(tapLoop);
@@ -1543,6 +1756,8 @@
   function closeTap() {
     if (!tap.active) return;
     tap.active = false;
+    tap.dragging = false;
+    clearTimeout(tapSeekTimer);
     cancelAnimationFrame(tap.raf);
     stopSong();
     el.tapPanel.hidden = true;
@@ -2091,10 +2306,31 @@
     /* 타임라인 — 길게 눌러 끌어 순서 바꾸기 */
     bindTimelineDrag();
 
-    /* v19: 노래 들으며 직접 찍기 */
+    /* v19: 노래 들으며 직접 찍기 (v20: 재생 바 · -5초/+5초 · 재생/일시정지) */
     el.tapOpen.addEventListener('click', openTap);
     el.tapDone.addEventListener('click', finishTap);
     el.tapReplay.addEventListener('click', startTapPlayback);
+    el.tapPlay.addEventListener('click', tapTogglePlayback);
+    el.tapMinus5.addEventListener('click', function () { tapStepBy(-5); });
+    el.tapPlus5.addEventListener('click', function () { tapStepBy(5); });
+    el.tapSeek.addEventListener('input', function () {
+      if (!state.track) return;
+      if (!tap.dragging) {
+        tap.dragEnded = !songPlayer && tap.lastRel >= tapSongDur() - 0.05;
+      }
+      tap.dragging = true;
+      var max = tapSongDur();
+      var rel = max * (parseInt(el.tapSeek.value, 10) / 1000);
+      tapSeekTo(rel, { debounce: !!songPlayer });
+    });
+    el.tapSeek.addEventListener('change', function () {
+      if (!state.track) { tap.dragging = false; return; }
+      var max = tapSongDur();
+      var rel = max * (parseInt(el.tapSeek.value, 10) / 1000);
+      var wasEnded = tap.dragEnded;
+      tap.dragEnded = false;
+      tapSeekCommit(rel, wasEnded);
+    });
     el.tapPads.addEventListener('pointerdown', function (e) {
       var b = e.target.closest('[data-tap-cue]');
       if (!b) return;
@@ -2224,6 +2460,8 @@
       timeline: $('timeline'), timelineEmpty: $('timelineEmpty'), timelineCount: $('timelineCount'), tlHint: $('tlHint'), timelineTip: $('tlTip'), clearList: $('clearList'),
       tapOpen: $('tapOpen'), tapPanel: $('tapPanel'), tapStatus: $('tapStatus'), tapElapsed: $('tapElapsed'),
       tapReplay: $('tapReplay'), tapDone: $('tapDone'), tapPads: $('tapPads'), tapFeed: $('tapFeed'),
+      tapSeek: $('tapSeek'), tapCur: $('tapCur'), tapDur: $('tapDur'), tapPlay: $('tapPlay'),
+      tapMinus5: $('tapMinus5'), tapPlus5: $('tapPlus5'),
       tapCount: $('tapCount'), tapWord: $('tapWord'),
       sumTotal: $('sumTotal'), sumCues: $('sumCues'), sumFade: $('sumFade'),
       tailMinus: $('tailMinus'), tailPlus: $('tailPlus'), tailVal: $('tailVal'),
@@ -2267,7 +2505,22 @@
     openTap: openTap,
     finishTap: finishTap,
     tapCue: tapCue,
-    tapState: function () { return { active: tap.active, taps: tap.taps, lastRel: tap.lastRel }; },
+    tapTogglePlayback: tapTogglePlayback,
+    tapStepBy: tapStepBy,
+    tapSeekTo: tapSeekTo,
+    tapState: function () { return { active: tap.active, taps: tap.taps, lastRel: tap.lastRel, dragging: !!tap.dragging }; },
+    /* v20: 찍기 재생 바·예약된 효과음 확인 창구 */
+    tapDebug: function () {
+      return {
+        active: tap.active, playing: !!songPlayer, lastRel: Math.round(tap.lastRel * 100) / 100,
+        songStart: state.songStart || 0, songDur: Math.round(tapSongDur() * 100) / 100,
+        songPos: songPlayer ? Math.round(songPos() * 100) / 100 : null,
+        sched: (songPlayer && songPlayer.cueSched ? songPlayer.cueSched : []).map(function (c) {
+          return { cueId: c.cueId, kind: c.kind, rel: c.rel, delay: c.delay };
+        }),
+        log: tapLog.slice(-60)
+      };
+    },
     /* 재생 중 노래 볼륨이 실제로 반영됐는지 확인하는 창구 */
     mixVolume: function () { return mixer && mixer.volume ? mixer.volume.gain.value : null; },
     waveInfo: function () {
