@@ -3,9 +3,9 @@
 
 1) tests/index.html 단위 테스트 전부 통과
 2) 구령 음성 62개 · 앱 파일 · lamejs 로컬 번들 모두 200/정상 확인
-3) 모바일(390×844): 홈 카드 2개 · 가로 넘침 0 · 노래 업로드 → BPM 자동 감지
+3) 모바일(390×844): 홈 카드 3개 · 가로 넘침 0 · 노래 업로드 → BPM 자동 감지
    → 구령 담기/박자 변경/순서 변경/삭제 → 미리 듣기 재생 → MP3 저장 → WAV 저장
-4) 데스크톱(1280×800): 2단 홈 · 가로 넘침 0
+4) 데스크톱(1280×800): 2단 + 전체 폭 홈 · 가로 넘침 0
 5) 스크린샷 → downloads/music-pick-home.png, downloads/music-pick-studio.png
                   downloads/music-pick-song-start.png (노래 시작 위치 = 후렴부터)
 
@@ -244,7 +244,7 @@ def main():
             return { badge: m ? m[1] : '', cache: c ? c[1] : '' };
         }""")
         check("홈 아래 패치 배지가 sw.js 캐시 버전과 같음 (1.0.%s / v%s)" % (ver["badge"], ver["cache"]),
-              ver["badge"] == ver["cache"] and ver["cache"] == "14", ver)
+              ver["badge"] == ver["cache"] and ver["cache"] == "15", ver)
 
         man = page.evaluate("""async () => {
             const m = await (await fetch('manifest.webmanifest')).json();
@@ -278,8 +278,9 @@ def main():
         page.wait_for_selector("#hubCards")
         check("홈 가로 넘침 없음", no_h_overflow(page))
         cards = page.eval_on_selector_all("#hubCards .hub-card", "els => els.map(e => ([e.dataset.mode, e.querySelector('.hub-name').textContent]))")
-        check("홈 카드 정확히 2개", len(cards) == 2, cards)
-        check("카드: 음악 몸풀기 / 음악 줄넘기", cards == [["warmup", "음악 몸풀기"], ["rope", "음악 줄넘기"]], cards)
+        check("홈 카드 정확히 3개", len(cards) == 3, cards)
+        check("카드: 음악 몸풀기 / 음악 줄넘기 / 스텝트레이닝 & 음악품새",
+              cards == [["warmup", "음악 몸풀기"], ["rope", "음악 줄넘기"], ["step", "스텝트레이닝 & 음악품새"]], cards)
         body_text = page.inner_text("body")
         check("'+ 새 음악 메뉴 추가' 없음", "새 음악 메뉴" not in body_text)
         check("헤더 '뮤직픽' · '도장 수업 음원 스튜디오'", "뮤직픽" in body_text and "도장 수업 음원 스튜디오" in body_text)
@@ -300,7 +301,7 @@ def main():
                 text: b ? b.textContent.trim() : ''
             };
         }""")
-        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.14" in fits["text"], fits)
+        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.15" in fits["text"], fits)
         check("홈: 배지가 오른쪽 정렬", fits["rightAligned"], fits)
         check("홈: 390×844에서 스크롤 없이 카드·배지 모두 보임", fits["noScroll"], fits)
         check("홈: '이렇게 만들어져요' 설명 카드·상단 배지 없음", not fits["how"] and not fits["eyebrow"], fits)
@@ -1689,7 +1690,9 @@ def main():
         page.wait_for_selector("#hubCards")
         check("데스크톱 가로 넘침 없음", no_h_overflow(page))
         boxes = page.eval_on_selector_all("#hubCards .hub-card", "els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width)]; })")
-        check("데스크톱 홈 2단 배치", len(boxes) == 2 and boxes[0][1] == boxes[1][1] and boxes[0][0] != boxes[1][0], boxes)
+        check("데스크톱 홈 3카드: 몸풀기·줄넘기 한 줄 + 스텝트레이닝 전체 폭",
+              len(boxes) == 3 and boxes[0][1] == boxes[1][1] and boxes[0][0] != boxes[1][0]
+              and boxes[2][1] > boxes[0][1] and boxes[2][2] >= boxes[0][2] + boxes[1][2], boxes)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-desktop-home.png"))
         page.click("#hubCards .hub-card[data-mode='warmup']")
         page.wait_for_selector("#viewStudio:not([hidden])")

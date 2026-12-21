@@ -34,7 +34,7 @@
 
   var cueCache = {};          // cueId -> AudioBuffer
   var cueLoading = {};        // cueId -> Promise
-  var trackStore = { warmup: null, rope: null };   // 모드별로 올린 노래 기억
+  var trackStore = { warmup: null, rope: null, step: null };   // 모드별로 올린 노래 기억
   var AC = null;
   var mixer = null;           // { sources:[], master, startedAt, from, raf, playing }
   var songPlayer = null;      // { src, startedAt, from, raf, playing }
@@ -57,10 +57,17 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { t.className = ''; }, 2600);
   }
+  function cueWord() {
+    var m = C.getMode(state.mode);
+    return (m && m.cueWord) || '구령';
+  }
+  function cueAudioWord() {
+    return state.mode === 'step' ? '효과음' : '구령 음성';
+  }
   function saveSettings() {
     try {
       var data = { fmt: state.fmt, kbps: state.kbps, modes: {} };
-      ['warmup', 'rope'].forEach(function (m) {
+      Object.keys(C.MODES).forEach(function (m) {
         data.modes[m] = {
           bpm: state.mode === m ? state.bpm : undefined,
           start: state.mode === m ? state.start : undefined,
@@ -177,9 +184,11 @@
     drawWave();
   }
 
-  /* 카드별 📣 구령을 붙일 수 있는 카드인가 (시작·마무리·구령 자체는 제외) */
+  /* 카드별 📣 구령을 붙일 수 있는 카드인가 (시작·마무리·구령 자체는 제외)
+     카운트인 음성이 없는 모드(스텝트레이닝 & 음악품새)는 토글을 보여 주지 않습니다. */
   function isCountable(cue) {
-    return !!cue && !cue.kind && cue.id !== C.countCueId(state.mode);
+    var cid = C.countCueId(state.mode);
+    return !!cid && !!cue && !cue.kind && cue.id !== cid;
   }
 
   function usesCountIn() {
@@ -503,7 +512,7 @@
     if (!state.track) {
       el.playerSub.textContent = '노래를 올리면 들을 수 있어요';
     } else if (!state.items.length) {
-      el.playerSub.textContent = '구령을 하나 이상 담아 주세요';
+      el.playerSub.textContent = cueWord() + '을 하나 이상 담아 주세요';
     } else if (tl && tl.overrun) {
       el.playerSub.textContent = '노래가 짧아 끝부분이 잘려요';
     } else {
@@ -688,7 +697,7 @@
       box.appendChild(b);
     });
     var active = mode.groups.filter(function (g) { return g.id === state.group; })[0] || mode.groups[0];
-    el.paletteTitle.textContent = active ? active.name + ' 구령' : '구령';
+    el.paletteTitle.textContent = active ? active.name + ' ' + cueWord() : cueWord();
     el.addAllBtn.hidden = !active || state.group === 'start';
     renderPalette();
   }
@@ -1213,7 +1222,7 @@
   /* 미리 듣기·저장 공통 표시: 구령/덕킹/노래 볼륨 */
   function mixTag() {
     var v = Math.round(state.musicVol * 100);
-    return '구령 ' + state.items.length + '개 · 덕킹 ' + Math.round(state.duck * 100) + '%' +
+    return cueWord() + ' ' + state.items.length + '개 · 덕킹 ' + Math.round(state.duck * 100) + '%' +
       (v !== 100 ? ' · 노래 ' + v + '%' : '');
   }
 
@@ -1321,14 +1330,14 @@
 
   function playMix(from) {
     if (!state.track) { toast('노래를 먼저 올려 주세요'); return; }
-    if (!state.items.length) { toast('구령을 하나 이상 담아 주세요'); return; }
+    if (!state.items.length) { toast(cueWord() + '을 하나 이상 담아 주세요'); return; }
     if (!state.timeline || !(state.timeline.total > 0.2)) { toast('순서를 확인해 주세요'); return; }
     /* 카드별 구령 음성이 아직 없으면 먼저 받아 옵니다 */
     var cid = C.countCueId(state.mode);
     if (cid && usesCountIn() && !cueCache[cid]) {
-      toast('구령 음성을 준비하는 중…');
+      toast(cueAudioWord() + ' 준비하는 중…');
       loadCue(cid).then(function () { playMix(from); })
-        .catch(function () { toast('구령 음성을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', true); });
+        .catch(function () { toast(cueAudioWord() + ' 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', true); });
       return;
     }
     stopMix();
@@ -1483,7 +1492,7 @@
   function save() {
     if (saving) return;
     if (!state.track) { toast('노래를 먼저 올려 주세요', true); return; }
-    if (!state.items.length) { toast('구령을 하나 이상 담아 주세요', true); return; }
+    if (!state.items.length) { toast(cueWord() + '을 하나 이상 담아 주세요', true); return; }
     if (!(state.timeline && state.timeline.total > 0.2)) { toast('순서를 확인해 주세요', true); return; }
 
     /* 아직 받지 못한 구령 음성이 있으면 먼저 준비합니다 */
@@ -1492,11 +1501,11 @@
     var countId = C.countCueId(state.mode);
     if (countId && usesCountIn() && !cueCache[countId]) missing.push(countId);
     if (missing.length) {
-      toast('구령 음성을 준비하는 중…');
+      toast(cueAudioWord() + ' 준비하는 중…');
       Promise.all(missing.map(function (id) { return loadCue(id).catch(function () {}); })).then(function () {
         var still = state.items.filter(function (it) { return !cueCache[it.cueId]; });
         if (countId && usesCountIn() && !cueCache[countId]) still.push(countId);
-        if (still.length) toast('구령 음성을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', true);
+        if (still.length) toast(cueAudioWord() + ' 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', true);
         else save();
       });
       return;
@@ -1512,7 +1521,7 @@
 
     var fake = 4;
     var ticker = setInterval(function () {
-      if (fake < 45) { fake += 1.5; setProgress(true, fake, '노래와 구령을 섞는 중…'); }
+      if (fake < 45) { fake += 1.5; setProgress(true, fake, '노래와 ' + cueWord() + '을 섞는 중…'); }
     }, 220);
 
     tick(60)
@@ -1625,6 +1634,16 @@
     el.songTime.textContent = '0:00 / 0:00';
     el.trackName.textContent = '';
     el.trackDur.textContent = '';
+
+    /* 모드별 호칭 (몸풀기·줄넘기 "구령" / 스텝트레이닝 & 음악품새 "효과음") */
+    var cw = cueWord();
+    el.startLabel.textContent = cw + ' 시작 시간';
+    el.startHint.textContent = '이 시각부터 첫 ' + cw + '이 나와요';
+    el.step2Title.textContent = cw + ' 순서 짜기';
+    el.step2Sub.textContent = cw + '을 누르면 아래 순서에 담겨요';
+    el.emptyBold.textContent = '아직 담긴 ' + cw + '이 없어요.';
+    el.emptySub.textContent = '위에서 쓰는 ' + cw + '을 눌러 순서를 만들어 주세요.';
+    el.sumCuesLabel.textContent = cw;
 
     /* 이 모드에서 이미 올린 노래가 있으면 그대로 되살립니다 (메모리 → 기기 저장소) */
     if (trackStore[mode]) {
@@ -1759,7 +1778,7 @@
       state.start = Math.min(rel, Math.max(0, state.track.dur - ss - 0.2));
       el.startInput.value = C.fmtClock(state.start);
       recompute(); saveSettings(); updatePlayerLabels();
-      toast('구령 시작을 ' + C.fmtClock(state.start) + '로 맞췄어요');
+      toast(cueWord() + ' 시작을 ' + C.fmtClock(state.start) + '로 맞췄어요');
     });
     el.songPlay.addEventListener('click', toggleSong);
     el.songRewind.addEventListener('click', function () {
@@ -1802,7 +1821,7 @@
     el.addAllBtn.addEventListener('click', function () {
       var cues = C.cuesInGroup(state.mode, state.group);
       cues.forEach(function (c) { addCue(c.id, true); });
-      toast(cues.length + '개 구령을 담았어요');
+      toast(cues.length + '개 ' + cueWord() + '을 담았어요');
     });
     el.clearList.addEventListener('click', function () {
       if (!state.items.length) return;
@@ -1970,6 +1989,8 @@
       hubCards: $('hubCards'),
       backBtn: $('backBtn'),
       studioEmoji: $('studioEmoji'), studioTitle: $('studioTitle'), studioSub: $('studioSub'), studioMode: $('studioMode'),
+      startLabel: $('startLabel'), startHint: $('startHint'),
+      step2Title: $('step2Title'), step2Sub: $('step2Sub'), emptyBold: $('emptyBold'), emptySub: $('emptySub'), sumCuesLabel: $('sumCuesLabel'),
       drop: $('drop'), dropHint: $('dropHint'), fileInput: $('fileInput'), trackBox: $('trackBox'), trackName: $('trackName'), trackDur: $('trackDur'),
       changeTrack: $('changeTrack'), wave: $('wave'), waveEnd: $('waveEnd'), waveStart: $('waveStart'),
       bpmInput: $('bpmInput'), bpmMinus: $('bpmMinus'), bpmPlus: $('bpmPlus'), tapBtn: $('tapBtn'), bpmHint: $('bpmHint'), bpmTag: $('bpmTag'),

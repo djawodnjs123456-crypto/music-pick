@@ -32,6 +32,13 @@
     { id: 'a', name: '상급', emoji: '⭐' }
   ];
 
+  /* 🥋 스텝트레이닝 & 음악품새 — 효과음 두 묶음(음악품새 / 스텝트레이닝).
+     두 묶음의 효과음을 한 타임라인에 섞어 담을 수 있습니다. */
+  var GROUPS_STEP = [
+    { id: 'poomsae', name: '음악품새', emoji: '🥋' },
+    { id: 'step', name: '스텝트레이닝', emoji: '⚡' }
+  ];
+
   /* 📣 구령 카운트인 — '원 투 쓰리 포!' 한 번에 세는 소리.
      탭 그룹에 넣지 않고 탭 위 '바로 쓰는 구령' 줄에 늘 보이게 둡니다.
      (모드를 오가도 한 번에 눌러 담을 수 있고, 탭 줄이 길어져 밀리지 않습니다.)
@@ -117,12 +124,65 @@
     { id: 'r_end', label: '마무리', say: '수고하셨습니다!', file: 'audio/end.wav', group: 'start', kind: 'end' }
   ];
 
+  /* 🥋 음악품새 효과음 15개 (사용자가 보낸 순서와 다른 효과음/음성 짝을 나란히 배치) */
+  var POOMSAE_CUES = [
+    { id: 'p01', label: '시작 (효과음)', say: '시작 효과음', file: 'audio/poomsae_01.mp3', group: 'poomsae' },
+    { id: 'p02', label: '시작! (음성)', say: '시작!', file: 'audio/poomsae_02.mp3', group: 'poomsae' },
+    { id: 'p03', label: '준비 (효과음)', say: '준비 효과음', file: 'audio/poomsae_03.mp3', group: 'poomsae' },
+    { id: 'p04', label: '준비! (음성)', say: '준비!', file: 'audio/poomsae_04.mp3', group: 'poomsae' },
+    { id: 'p05', label: '준비하시 (음성)', say: '준비하시', file: 'audio/poomsae_05.mp3', group: 'poomsae' },
+    { id: 'p06', label: '바로 (효과음)', say: '바로 효과음', file: 'audio/poomsae_06.mp3', group: 'poomsae' },
+    { id: 'p07', label: '바로! (음성)', say: '바로!', file: 'audio/poomsae_07.mp3', group: 'poomsae' },
+    { id: 'p08', label: '쉬어 (효과음)', say: '쉬어 효과음', file: 'audio/poomsae_08.mp3', group: 'poomsae' },
+    { id: 'p09', label: '쉬어! (음성)', say: '쉬어!', file: 'audio/poomsae_09.mp3', group: 'poomsae' },
+    { id: 'p10', label: '태극 1장 (효과음)', say: '태극 1장 효과음', file: 'audio/poomsae_10.mp3', group: 'poomsae' },
+    { id: 'p11', label: '태극 1장 주고받기! (음성)', say: '태극 1장 주고받기!', file: 'audio/poomsae_11.mp3', group: 'poomsae' },
+    { id: 'p12', label: '태극 2장 주고받기! (음성)', say: '태극 2장 주고받기!', file: 'audio/poomsae_12.mp3', group: 'poomsae' },
+    { id: 'p13', label: '태극 3장~금강 준비 (음성)', say: '태극 3장~금강 준비', file: 'audio/poomsae_13.mp3', group: 'poomsae' },
+    { id: 'p14', label: '기합소리 (효과음)', say: '기합소리 효과음', file: 'audio/poomsae_14.mp3', group: 'poomsae' },
+    { id: 'p15', label: '헙! (기합)', say: '헙! 기합', file: 'audio/poomsae_15.mp3', group: 'poomsae' }
+  ];
+
+  /* ⚡ 스텝트레이닝 효과음 29개 — 짧은 타격음 → 연출 → 모음 → BGM 순 */
+  var STEP_CUES = [
+    { id: 's01', label: '바람', say: '바람', file: 'audio/step_01.mp3', group: 'step' },
+    { id: 's02', label: '무릎 빡', say: '무릎 빡', file: 'audio/step_02.mp3', group: 'step' },
+    { id: 's03', label: '발차기 (짧음)', say: '발차기 짧은 효과음', file: 'audio/step_03.mp3', group: 'step' },
+    { id: 's04', label: '손날', say: '손날', file: 'audio/step_04.mp3', group: 'step' },
+    { id: 's05', label: '주먹', say: '주먹', file: 'audio/step_05.mp3', group: 'step' },
+    { id: 's06', label: '찍기', say: '찍기', file: 'audio/step_06.mp3', group: 'step' },
+    { id: 's07', label: '슉 피하기', say: '슉 피하기', file: 'audio/step_07.mp3', group: 'step' },
+    { id: 's08', label: '효과음 A (0.4초)', say: '효과음 A 0.4초', file: 'audio/step_08.mp3', group: 'step' },
+    { id: 's09', label: '효과음 B (1.1초)', say: '효과음 B 1.1초', file: 'audio/step_09.mp3', group: 'step' },
+    { id: 's10', label: '효과음 C (1.3초)', say: '효과음 C 1.3초', file: 'audio/step_10.mp3', group: 'step' },
+    { id: 's11', label: '효과음 D (0.5초)', say: '효과음 D 0.5초', file: 'audio/step_11.mp3', group: 'step' },
+    { id: 's12', label: '기모으기', say: '기모으기', file: 'audio/step_12.mp3', group: 'step' },
+    { id: 's13', label: "3, 2, 1 TIME'S UP", say: '3, 2, 1 타임즈 업', file: 'audio/step_13.mp3', group: 'step' },
+    { id: 's14', label: 'Round 1 Fight', say: '라운드 원 파이트', file: 'audio/step_14.mp3', group: 'step' },
+    { id: 's15', label: '미션클리어', say: '미션 클리어', file: 'audio/step_15.mp3', group: 'step' },
+    { id: 's16', label: '발차기 모음', say: '발차기 효과음 모음', file: 'audio/step_16.mp3', group: 'step' },
+    { id: 's17', label: '뺨 때리는 소리', say: '뺨 때리는 소리', file: 'audio/step_17.mp3', group: 'step' },
+    { id: 's18', label: '펀치·주먹 타격음', say: '펀치 주먹 타격음', file: 'audio/step_18.mp3', group: 'step' },
+    { id: 's19', label: '칼싸움·결투 타격음', say: '칼싸움 결투 타격음', file: 'audio/step_19.mp3', group: 'step' },
+    { id: 's20', label: '폭발음', say: '폭발음', file: 'audio/step_20.mp3', group: 'step' },
+    { id: 's21', label: '슉 지나가기', say: '슉 지나가는 효과음', file: 'audio/step_21.mp3', group: 'step' },
+    { id: 's22', label: '포트리스2 블루 밸리맵', say: '포트리스2 블루 밸리맵', file: 'audio/step_22.mp3', group: 'step' },
+    { id: 's23', label: '소닉3 엔젤 아일랜드', say: '소닉3 엔젤 아일랜드', file: 'audio/step_23.mp3', group: 'step' },
+    { id: 's24', label: '원더보이 BGM', say: '원더보이 배경음악', file: 'audio/step_24.mp3', group: 'step' },
+    { id: 's25', label: 'Bruno Mars - Runaway Baby', say: '브루노 마스 런어웨이 베이비', file: 'audio/step_25.mp3', group: 'step' },
+    { id: 's26', label: 'NCT DREAM - Candy', say: '엔시티 드림 캔디', file: 'audio/step_26.mp3', group: 'step' },
+    { id: 's27', label: 'K-POP 믹스셋', say: '케이팝 믹스셋', file: 'audio/step_27.mp3', group: 'step' },
+    { id: 's28', label: '모기 소리', say: '모기 소리', file: 'audio/step_28.mp3', group: 'step' },
+    { id: 's29', label: '한걸음 술래잡기', say: '한걸음 술래잡기', file: 'audio/step_29.mp3', group: 'step' }
+  ];
+
   var MODES = {
     warmup: {
       id: 'warmup',
       name: '음악 몸풀기',
       emoji: '🧘',
       subtitle: '스트레칭 구령을 박자에 맞춰',
+      cueWord: '구령',
       groups: GROUPS_WARMUP,
       defaultGroup: 'stand',
       cues: WARMUP_CUES
@@ -132,9 +192,21 @@
       name: '음악 줄넘기',
       emoji: '🪢',
       subtitle: '줄넘기 기술 43종목을 박자에 맞춰',
+      cueWord: '구령',
       groups: GROUPS_ROPE,
       defaultGroup: 'b',
       cues: ROPE_CUES
+    },
+    step: {
+      id: 'step',
+      name: '스텝트레이닝 & 음악품새',
+      emoji: '🥋',
+      subtitle: '효과음을 박자에 맞춰 직접 담아요',
+      cueWord: '효과음',
+      fileBase: '스텝트레이닝음악품새',
+      groups: GROUPS_STEP,
+      defaultGroup: 'poomsae',
+      cues: POOMSAE_CUES.concat(STEP_CUES)
     }
   };
 
@@ -189,6 +261,7 @@
     if (mode === 'rope') {
       return [{ cueId: 'r_start', beats: 8 }, { cueId: 'r_end', beats: 8 }];
     }
+    /* 스텝트레이닝 & 음악품새 — 자동으로 채우지 않고 빈 타임라인에서 시작 */
     return [];
   }
 
@@ -298,9 +371,15 @@
     }
 
     var last = out[out.length - 1];
-    var programEnd = last.end;
+    /* 효과음 모드에는 박자 칸보다 긴 소리(모음·BGM)가 들어올 수 있어
+       어느 카드든 소리가 끝나는 시각까지 전체 길이에 반영합니다. */
+    var maxVoiceEnd = last.voiceEnd;
+    for (var ve = 0; ve < out.length; ve++) {
+      if (out[ve].voiceEnd > maxVoiceEnd) maxVoiceEnd = out[ve].voiceEnd;
+    }
+    var programEnd = Math.max(last.end, maxVoiceEnd);
     /* 마지막 구령 목소리가 끝난 뒤 여운(tail) → 페이드 */
-    var anchor = last ? Math.max(last.start + Math.min(last.slot, Math.max(last.voiceDur, 0.4)), last.voiceEnd) : startAt;
+    var anchor = last ? Math.max(last.start + Math.min(last.slot, Math.max(last.voiceDur, 0.4)), last.voiceEnd, maxVoiceEnd) : startAt;
     var natural = anchor + tail + fade;
     /* 여운·페이드는 잘린 완성본에 남은 노래 길이를 넘지 않게 */
     var total = audioDur > 0 ? Math.min(natural, songDur) : natural;
@@ -651,7 +730,7 @@
 
   function defaultFilename(mode, date) {
     var m = MODES[mode];
-    var base = '뮤직픽_' + (m ? m.name.replace(/\s+/g, '') : '음원');
+    var base = '뮤직픽_' + (m ? (m.fileBase || m.name.replace(/\s+/g, '')) : '음원');
     var d = date instanceof Date ? date : new Date();
     var y = d.getFullYear();
     var mo = ('0' + (d.getMonth() + 1)).slice(-2);

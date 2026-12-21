@@ -97,11 +97,14 @@
     background:radial-gradient(circle,rgba(108,92,231,.10),rgba(108,92,231,0) 70%);
   }
   .hub-card.rope::after{background:radial-gradient(circle,rgba(245,158,11,.14),rgba(245,158,11,0) 70%)}
+  .hub-card.step{grid-column:1 / -1}
+  .hub-card.step::after{background:radial-gradient(circle,rgba(16,185,129,.14),rgba(16,185,129,0) 70%)}
   .hub-emoji{
     width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:28px;flex:0 0 auto;
     background:linear-gradient(150deg,#efeaff,#f7f5ff);border:1px solid #e8e2ff;
   }
   .hub-card.rope .hub-emoji{background:linear-gradient(150deg,#fff3dc,#fffaf0);border-color:#ffe9c4}
+  .hub-card.step .hub-emoji{background:linear-gradient(150deg,#e2f8f0,#f5fffb);border-color:#c8f0e1}
   .hub-txt{flex:1;min-width:0}
   .hub-name{display:block;font-size:18px;font-weight:800;letter-spacing:-.03em}
   .hub-sub{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
@@ -112,6 +115,7 @@
     background:var(--accent);color:#fff;font-size:15px;box-shadow:0 6px 14px rgba(108,92,231,.34);
   }
   .hub-card.rope .hub-go{background:var(--amber);box-shadow:0 6px 14px rgba(245,158,11,.34)}
+  .hub-card.step .hub-go{background:var(--mint);box-shadow:0 6px 14px rgba(16,185,129,.34)}
 
   .foot-note{margin:18px 4px 0;font-size:12px;color:#969cb3;line-height:1.6}
   .foot-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:auto 4px 0;padding-top:18px}
@@ -474,11 +478,21 @@
         </span>
         <span class="hub-go">→</span>
       </button>
+
+      <button class="hub-card step" data-mode="step">
+        <span class="hub-emoji">🥋</span>
+        <span class="hub-txt">
+          <span class="hub-name">스텝트레이닝 &amp; 음악품새</span>
+          <span class="hub-sub">효과음 44개를 직접 골라 담기</span>
+          <span class="hub-tags"><span class="hub-tag">음악품새 15</span><span class="hub-tag">스텝트레이닝 29</span><span class="hub-tag">MP3 저장</span></span>
+        </span>
+        <span class="hub-go">→</span>
+      </button>
     </div>
 
     <div class="foot-bar">
       <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
-      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.14 🔄</span>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.15 🔄</span>
     </div>
   </div>
 </main>
@@ -549,7 +563,7 @@
       </div>
 
       <div class="field">
-        <div class="label"><span>구령 시작 시간</span><span class="hint" style="margin:0">이 시각부터 첫 구령이 나와요</span></div>
+        <div class="label"><span id="startLabel">구령 시작 시간</span><span class="hint" style="margin:0" id="startHint">이 시각부터 첫 구령이 나와요</span></div>
         <div class="start-row">
           <input id="startInput" value="0:06" inputmode="numeric" aria-label="구령 시작 시간">
           <button class="btn-ghost" id="usePos">📍 현재 위치</button>
@@ -568,8 +582,8 @@
       <div class="step-head">
         <span class="step-num">2</span>
         <div>
-          <h3>구령 순서 짜기</h3>
-          <p>구령을 누르면 아래 순서에 담겨요</p>
+          <h3 id="step2Title">구령 순서 짜기</h3>
+          <p id="step2Sub">구령을 누르면 아래 순서에 담겨요</p>
         </div>
         <div class="right"><button class="link-btn" id="clearList">전체 지우기</button></div>
       </div>
@@ -596,8 +610,8 @@
       <ul class="timeline" id="timeline" data-testid="timeline"></ul>
       <p class="hint tl-tip" id="tlTip" hidden>⠿ 카드를 0.2초 길게 누른 뒤 끌면 순서를 바꿀 수 있어요</p>
       <div class="empty" id="timelineEmpty">
-        <b>아직 담긴 구령이 없어요.</b><br>
-        위에서 쓰는 구령을 눌러 순서를 만들어 주세요.
+        <b id="emptyBold">아직 담긴 구령이 없어요.</b><br>
+        <span id="emptySub">위에서 쓰는 구령을 눌러 순서를 만들어 주세요.</span>
       </div>
     </section>
 
@@ -613,7 +627,7 @@
 
       <div class="sum">
         <div><small>총 길이</small><b class="accent" id="sumTotal">0:00</b></div>
-        <div><small>구령</small><b id="sumCues">0개</b></div>
+        <div><small id="sumCuesLabel">구령</small><b id="sumCues">0개</b></div>
         <div><small>페이드 아웃</small><b id="sumFade">0초</b></div>
       </div>
 
@@ -704,8 +718,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=14"></script>
-<script src="js/vendor/lame.min.js?v=14"></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/core.js?v=15"></script>
+<script src="js/vendor/lame.min.js?v=15"></script>
+<script src="js/app.js?v=15"></script>
 </body>
 </html>

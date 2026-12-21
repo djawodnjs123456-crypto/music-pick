@@ -447,6 +447,41 @@
   eq('이상한 구간은 0으로', Array.from(C.peaksRange(mapBuf, 2, 3, 5)), [0, 0, 0, 0, 0]);
   near('범위를 넘는 시작도 곡 안으로', C.peaksRange(mapBuf, -5, 0.5, 4)[0], 0.2, 0.2);
 
+  /* ---------------------------------------------------------- 스텝트레이닝 & 음악품새 (v15) */
+  section('스텝트레이닝 & 음악품새 모드');
+  var S = C.getMode('step');
+  ok('스텝 모드가 있음', !!S);
+  eq('모드 이름', S && S.name, '스텝트레이닝 & 음악품새');
+  eq('탭 그룹: 음악품새 · 스텝트레이닝', S && S.groups.map(function (g) { return g.id; }), ['poomsae', 'step']);
+  eq('기본 탭은 음악품새', S && S.defaultGroup, 'poomsae');
+  eq('음악품새 효과음 15개', C.cuesInGroup('step', 'poomsae').length, 15);
+  eq('스텝트레이닝 효과음 29개', C.cuesInGroup('step', 'step').length, 29);
+  eq('효과음 전체 44개', S ? S.cues.length : 0, 44);
+  eq('자동 타임라인은 빈 목록 (직접 담기)', C.defaultTimeline('step').length, 0);
+  eq('카드별 원투쓰리포 구령 없음', C.countCueId('step'), '');
+  eq('바로 쓰는 구령(핀) 없음', C.pinnedCues('step').length, 0);
+  ok('효과음 파일은 모두 audio/poomsae_XX.mp3 · step_XX.mp3', S && S.cues.every(function (c) {
+    return /^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file);
+  }), S && S.cues.filter(function (c) { return !/^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file); }).map(function (c) { return c.file; }));
+  var stepIds = {};
+  ok('효과음 id는 모두 고유', S && S.cues.every(function (c) { return !stepIds[c.id] && (stepIds[c.id] = 1); }));
+  var stepFiles = {};
+  ok('효과음 파일 이름은 모두 고유', S && S.cues.every(function (c) { return !stepFiles[c.file] && (stepFiles[c.file] = 1); }));
+  ok('모든 효과음에 이름·설명이 있음', S && S.cues.every(function (c) { return c.label && c.label.trim() && c.say && c.say.trim(); }));
+  var stepLabels = S ? S.cues.map(function (c) { return c.label; }) : [];
+  [['시작 (효과음)', '시작! (음성)'], ['준비 (효과음)', '준비! (음성)'], ['바로 (효과음)', '바로! (음성)'], ['쉬어 (효과음)', '쉬어! (음성)']].forEach(function (pair) {
+    ok('효과음·음성 구분: ' + pair[0] + ' / ' + pair[1],
+      stepLabels.indexOf(pair[0]) >= 0 && stepLabels.indexOf(pair[1]) >= 0, stepLabels);
+  });
+  eq('스텝 모드 기본 파일 이름', C.defaultFilename('step', new Date(2026, 11, 21)), '뮤직픽_스텝트레이닝음악품새_2026-12-21');
+
+  var longFx = C.computeTimeline({
+    bpm: 120, start: 0, items: [{ cueId: 's22', beats: 8 }, { cueId: 's01', beats: 4 }],
+    cueDur: { s22: 198, s01: 0.8 }, tail: 3, fade: 3, audioDur: 0
+  });
+  near('박자 칸보다 긴 효과음도 끝까지 총 길이에 포함', longFx.total, 198 + 3 + 3);
+  near('뒤 카드 시작은 박자 칸대로', longFx.items[1].start, 4);
+
   /* ---------------------------------------------------------- 결과 */
   var passed = results.filter(function (r) { return r.section || r.pass; }).length;
   var failed = results.filter(function (r) { return !r.section && !r.pass; });
