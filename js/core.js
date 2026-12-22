@@ -258,6 +258,28 @@
     return m.cues.filter(function (c) { return c.group === group; });
   }
 
+  /* 🥋 v25: 화면(효과음 버튼 목록·직접 찍기 패드·모두 담기)에 보여 주는 구령.
+     스텝트레이닝 ×2(double: true) 버튼은 숨깁니다.
+     (s08~s14·s16 정의와 audio/step_*.mp3는 저장된 타임라인 호환을 위해 그대로 남겨 둡니다) */
+  function uiCuesInGroup(mode, group) {
+    var m = MODES[mode];
+    if (!m) return [];
+    return m.cues.filter(function (c) { return c.group === group && c.double !== true; });
+  }
+
+  /* 🎙️ v25: 노래 들으며 직접 찍기 패드 목록.
+     스텝트레이닝 & 음악품새는 두 탭(음악품새·스텝트레이닝) 모두 맨 윗줄에
+     바로 쓰는 공통 구령 2개(st_count 3, 2, 1 GO! · st_gyeorugi 겨루기스텝 시작)를
+     먼저 놓고, 그 아래에 그 탭의 효과음을 둡니다. (2칸 그리드라 두 구령이 첫 줄에 나란히)
+     ×2(double: true) 효과음은 패드에도 보이지 않습니다. */
+  function tapPadCues(mode, group) {
+    var m = MODES[mode];
+    if (!m) return [];
+    var groupCues = uiCuesInGroup(mode, group);
+    if (mode !== 'step') return groupCues;
+    return pinnedCues(mode).concat(groupCues);
+  }
+
   /* ============================================================
    * 1.5 카드별 효과음 음량 (v22 — v21의 cueId별 음량을 카드 기준으로 옮김)
    *   카드 item.vol -> 배율 (0 ~ 2, 기본 1 = 100%)
@@ -966,6 +988,8 @@
     getMode: getMode,
     cueById: cueById,
     cuesInGroup: cuesInGroup,
+    uiCuesInGroup: uiCuesInGroup,
+    tapPadCues: tapPadCues,
     SFX_VOL_MIN: SFX_VOL_MIN,
     SFX_VOL_MAX: SFX_VOL_MAX,
     SFX_VOL_DEFAULT: SFX_VOL_DEFAULT,

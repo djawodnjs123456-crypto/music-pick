@@ -817,10 +817,11 @@
   }
 
   function renderPalette() {
-    var cues = C.cuesInGroup(state.mode, state.group);
+    /* v25: 화면에는 ×2(double) 효과음 버튼을 빼고 기본 효과음만 보여 줍니다 */
+    var cues = C.uiCuesInGroup(state.mode, state.group);
     var box = el.cuePalette;
     box.innerHTML = '';
-    /* 스텝트레이닝은 1개짜리 │ ×2 짝을 두 칸으로 나란히 놓아 보기 좋게 정렬합니다 */
+    /* v25: 스텝트레이닝도 2칸 그리드로 정렬해 보기 좋게 놓습니다 (×2 버튼은 숨김) */
     box.classList.toggle('pair-grid', state.mode === 'step' && state.group === 'step');
     cues.forEach(function (cue) {
       var b = document.createElement('button');
@@ -1793,17 +1794,20 @@
 
   function renderTapPads() {
     if (!el.tapPads) return;
-    var cues = C.cuesInGroup(state.mode, state.group);
+    /* v25: 스텝트레이닝 & 음악품새는 두 탭 모두 맨 윗줄에 공통 구령 2개(3, 2, 1 GO! · 겨루기스텝 시작) */
+    var cues = C.tapPadCues(state.mode, state.group);
     el.tapPads.innerHTML = '';
     el.tapPads.classList.toggle('step-pads', state.mode === 'step' && state.group === 'step');
     cues.forEach(function (cue) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'tap-pad' + (cue.double ? ' x2' : '');
+      /* 📣 맨 윗줄 공통 구령은 연노랑(cue)·연보라(start) 포인트 톤으로 효과음 패드와 구분 */
+      var pin = state.mode === 'step' && cue.pin === true;
+      b.className = 'tap-pad' + (pin ? ' pin ' + (cue.kind === 'cue' ? 'pin-cue' : 'pin-start') : '') + (cue.double ? ' x2' : '');
       b.dataset.tapCue = cue.id;
       b.title = cue.say;
       b.setAttribute('aria-label', displayLabel(cue) + ' 찍기');
-      b.textContent = displayLabel(cue).replace(' 멘트', '');
+      b.textContent = (pin ? '📣 ' : '') + displayLabel(cue).replace(' 멘트', '');
       el.tapPads.appendChild(b);
     });
     if (el.tapWord) el.tapWord.textContent = cueWord();
@@ -1811,7 +1815,7 @@
 
   function preloadTapPads() {
     if (!state.mode) return;
-    C.cuesInGroup(state.mode, state.group).forEach(function (cue) {
+    C.tapPadCues(state.mode, state.group).forEach(function (cue) {
       if (cueCache[cue.id] || cueLoading[cue.id]) return;
       loadCue(cue.id).then(function () { if (tap.active) scheduleRecompute(); }).catch(function () {});
     });
@@ -2349,7 +2353,8 @@
       addCue(b.dataset.cue);
     });
     el.addAllBtn.addEventListener('click', function () {
-      var cues = C.cuesInGroup(state.mode, state.group);
+      /* v25: 화면에 보이는 기본 효과음만 담습니다 (×2 숨김) */
+      var cues = C.uiCuesInGroup(state.mode, state.group);
       cues.forEach(function (c) { addCue(c.id, true); });
       toast(cues.length + '개 ' + cueWord() + '을 담았어요');
     });

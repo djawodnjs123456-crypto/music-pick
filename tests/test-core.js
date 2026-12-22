@@ -608,6 +608,77 @@
   near('스텝 구령도 덕킹 창에 들어감', stTl.cueWindows[0].start, 6);
   near('스텝 구령 덕킹 창 끝 = 소리 끝 + 0.06초', stTl.cueWindows[0].end, 6 + 1.8076 + 0.06, 0.02);
 
+  /* 🎙️ v25: 노래 들으며 직접 찍기 패드 맨 윗줄에 공통 구령 2개 (스텝트레이닝 & 음악품새) */
+  section('직접 찍기 패드 — 스텝트레이닝 & 음악품새 공통 구령 2개 (v25)');
+  var padPoom = C.tapPadCues('step', 'poomsae');
+  var padStep = C.tapPadCues('step', 'step');
+  var padWarm = C.tapPadCues('warmup', 'stand');
+  var padRope = C.tapPadCues('rope', 'b');
+  eq('음악품새 탭 패드 17개 (공통 구령 2 + 음악품새 효과음 15)', padPoom.length, 17);
+  eq('스텝트레이닝 탭 패드 10개 (공통 구령 2 + ×2 뺀 기본 스텝 효과음 8)', padStep.length, 10);
+  eq('두 탭 모두 맨 앞 2개가 st_count → st_gyeorugi (맨 윗줄 두 칸)',
+    [padPoom[0].id, padPoom[1].id, padStep[0].id, padStep[1].id],
+    ['st_count', 'st_gyeorugi', 'st_count', 'st_gyeorugi']);
+  eq('패드 공통 구령 이름: 구령 (3, 2, 1 GO!) · 겨루기스텝 시작',
+    [padPoom[0].label, padPoom[1].label], ['구령 (3, 2, 1 GO!)', '겨루기스텝 시작']);
+  ok('패드 공통 구령은 pin 표시 · kind cue / start',
+    padPoom[0].pin === true && padPoom[0].kind === 'cue' && padPoom[1].pin === true && padPoom[1].kind === 'start');
+  ok('패드 공통 구령 음원: count_1234.wav · start_gyeorugi.wav',
+    padPoom[0].file === 'audio/count_1234.wav' && padPoom[1].file === 'audio/start_gyeorugi.wav');
+  eq('음악품새 탭 그 아래는 음악품새 효과음 15개 그대로 (p01~p15)',
+    padPoom.slice(2).map(function (c) { return c.id; }),
+    C.cuesInGroup('step', 'poomsae').map(function (c) { return c.id; }));
+  eq('스텝트레이닝 탭 그 아래는 기본 효과음 8개 (s01~s07 · s15 발바꾸기)',
+    padStep.slice(2).map(function (c) { return c.id; }),
+    ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's15']);
+  eq('스텝트레이닝 탭 패드 이름: 바람·무릎 빡·발차기·손날·피하기·주먹·킥·발바꾸기',
+    padStep.slice(2).map(function (c) { return c.label; }),
+    ['바람', '무릎 빡', '발차기', '손날', '피하기', '주먹', '킥', '발바꾸기']);
+  ok('직접 찍기 패드에는 ×2(double) 효과음이 하나도 없음 (스텝트레이닝 탭)',
+    padStep.every(function (c) { return c.double !== true; }), padStep.map(function (c) { return c.id; }));
+  ok('패드 목록에 중복 없음 (음악품새·스텝 모두)',
+    padPoom.every(function (c, i) { return padPoom.findIndex(function (x) { return x.id === c.id; }) === i; }) &&
+    padStep.every(function (c, i) { return padStep.findIndex(function (x) { return x.id === c.id; }) === i; }));
+  ok('패드 공통 구령은 두 탭에서 같은 2개',
+    padPoom.slice(0, 2).map(function (c) { return c.id; }).join() === padStep.slice(0, 2).map(function (c) { return c.id; }).join());
+  ok('몸풀기·줄넘기 직접 찍기 패드는 기존 그대로 (공통 구령이 앞에 붙지 않음)',
+    padWarm.length === C.cuesInGroup('warmup', 'stand').length && padWarm[0].id === 'w01' &&
+    padRope.length === C.cuesInGroup('rope', 'b').length && padRope[0].id === 'r01', [padWarm[0], padRope[0]]);
+  ok('모르는 모드는 빈 배열', C.tapPadCues('nope', 'x').length === 0);
+  ok('패드 공통 구령은 효과음 음량 대상 아님 (sfxAdjustableCues 제외)',
+    !C.sfxAdjustableCues('step').some(function (c) { return c.id === 'st_count' || c.id === 'st_gyeorugi'; }));
+  ok('패드 공통 구령도 고정 시간 아이템(beats null + atSec)으로 담김',
+    C.isFixedItem({ cueId: 'st_count', beats: null, atSec: 6.00 }) === true &&
+    C.isFixedItem({ cueId: 'st_gyeorugi', beats: null, atSec: 7.99 }) === true);
+  var padTl = C.computeTimeline({
+    bpm: 120, start: 0,
+    items: [{ cueId: 'st_count', beats: null, atSec: 6.00 }, { cueId: 'st_gyeorugi', beats: null, atSec: 7.99 }],
+    cueDur: { st_count: 1.8076, st_gyeorugi: 2.049 }, countCueId: C.countCueId('step'), tail: 3, fade: 3, audioDur: 0
+  });
+  near('패드 공통 구령 두 개 고정 시각 그대로 (6.00초 · 7.99초)', padTl.items[0].start, 6.00);
+  near('패드 공통 구령 두 번째 시각 7.99초', padTl.items[1].start, 7.99);
+  ok('패드 공통 구령 카드도 fixed · 카드별 countIn 없음', padTl.items[0].fixed === true && padTl.items[1].fixed === true && padTl.items[0].countAt === undefined && padTl.items[1].countAt === undefined);
+
+  /* 🥋 v25: 스텝트레이닝 ×2 버튼은 화면에서 숨김 — 정의·음원은 저장 호환으로 그대로 */
+  section('스텝트레이닝 ×2 버튼 숨김 — 기본 8개만 표시 · 정의는 유지 (v25)');
+  var uiStep = C.uiCuesInGroup('step', 'step');
+  var uiPoom = C.uiCuesInGroup('step', 'poomsae');
+  eq('화면에 보이는 스텝트레이닝 효과음 8개 (×2 숨김)', uiStep.length, 8);
+  eq('화면에 보이는 스텝트레이닝 8개 id: s01~s07 · s15',
+    uiStep.map(function (c) { return c.id; }), ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's15']);
+  ok('화면 목록에 double: true 없음', uiStep.every(function (c) { return c.double !== true; }));
+  eq('음악품새 15개는 그대로 (숨길 ×2 없음)', uiPoom.length, 15);
+  eq('몸풀기·줄넘기 화면 목록은 기존과 같음 (×2 없음)', [C.uiCuesInGroup('warmup', 'stand').length, C.uiCuesInGroup('rope', 'b').length], [8, 18]);
+  eq('정의는 그대로 남김: cuesInGroup 스텝트레이닝 16개 (×2 8개 포함)', C.cuesInGroup('step', 'step').length, 16);
+  ok('×2 8개(s08·s09·s10·s11·s12·s13·s14·s16)는 cueById로 여전히 찾을 수 있음 (저장 타임라인 호환)',
+    ['s08', 's09', 's10', 's11', 's12', 's13', 's14', 's16'].every(function (id) {
+      var c = C.cueById('step', id);
+      return !!c && c.double === true && /^audio\/step_\d+\.mp3$/.test(c.file);
+    }));
+  ok('숨긴 ×2 효과음도 타임라인·durations 계산에는 그대로 (s08·s12·s16)',
+    ['s08', 's12', 's16'].every(function (id) { return !!C.cueById('step', id); }));
+  eq('uiCuesInGroup 모르는 모드는 빈 배열', C.uiCuesInGroup('nope', 'x').length, 0);
+
   /* 🎵 v18: 타임라인 카드 박자 선택 1·2·4·8·16·32 + 스텝 ×2 */
   section('박자 선택 1·2박 추가 · 스텝 효과음 ×2 (v18)');
   eq('박자 선택 옵션: 1 · 2 · 4 · 8 · 16 · 32', C.BEATS_OPTIONS, [1, 2, 4, 8, 16, 32]);
