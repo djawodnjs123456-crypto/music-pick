@@ -57,6 +57,14 @@
       file: 'audio/count_1234.wav', group: 'quick', kind: 'cue', beats: 4, pin: true };
   }
 
+  /* 📣 v24: 스텝트레이닝 & 음악품새 — 1번 목소리(ko-KR-SunHiNeural, +5%)로 만든
+     '음악 겨루기스텝을 시작하겠습니다' 시작 구령. 3, 2, 1 GO! 옆에 나란히 늘 보입니다.
+     (줄넘기의 r_step_start '스텝 시작'과 같은 kind: 'start' 패턴) */
+  function stepGyeorugiCue() {
+    return { id: 'st_gyeorugi', label: '겨루기스텝 시작', say: '음악 겨루기스텝을 시작하겠습니다',
+      file: 'audio/start_gyeorugi.wav', group: 'quick', kind: 'start', pin: true };
+  }
+
   var WARMUP_CUES = [
     countCue('w_count'),
     { id: 'w_start', label: '시작', say: '음악 몸풀기를 시작하겠습니다', file: 'audio/start_warmup.wav', group: 'start', kind: 'start' },
@@ -173,6 +181,7 @@
   ];
 
   var STEP_COUNT_CUE = stepCountCue();
+  var STEP_GYEORUGI_CUE = stepGyeorugiCue();
 
   var MODES = {
     warmup: {
@@ -204,7 +213,7 @@
       fileBase: '스텝트레이닝음악품새',
       groups: GROUPS_STEP,
       defaultGroup: 'poomsae',
-      cues: [STEP_COUNT_CUE].concat(POOMSAE_CUES, STEP_CUES)
+      cues: [STEP_COUNT_CUE, STEP_GYEORUGI_CUE].concat(POOMSAE_CUES, STEP_CUES)
     }
   };
 

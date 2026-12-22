@@ -497,7 +497,7 @@
   eq('기본 탭은 음악품새', S && S.defaultGroup, 'poomsae');
   eq('음악품새 효과음 15개', C.cuesInGroup('step', 'poomsae').length, 15);
   eq('스텝트레이닝 효과음 14개 (1개짜리 7 + ×2 7)', C.cuesInGroup('step', 'step').length, 14);
-  eq('효과음 29개 + 바로 쓰는 3, 2, 1 GO! 1개 = 30개', S ? S.cues.length : 0, 30);
+  eq('효과음 29개 + 바로 쓰는 구령 2개(3, 2, 1 GO! · 겨루기스텝 시작) = 31개', S ? S.cues.length : 0, 31);
   eq('스텝트레이닝 14개 순서와 이름 (1개 │ ×2 짝)', C.cuesInGroup('step', 'step').map(function (c) { return c.label; }),
     ['바람', '바람×2', '무릎 빡', '무릎×2', '발차기', '발차기×2', '손날', '손날×2',
       '피하기', '피하기×2', '주먹', '주먹×2', '킥', '킥×2']);
@@ -545,7 +545,8 @@
   /* 📣 v17: 스텝트레이닝 & 음악품새 — 탭과 무관하게 늘 보이는 3, 2, 1 GO! */
   section('스텝트레이닝 & 음악품새 — 바로 쓰는 3, 2, 1 GO! (v17)');
   var stPin = C.pinnedCues('step');
-  ok('스텝 모드 바로 쓰는 구령 줄에 3, 2, 1 GO! 1개', stPin.length === 1 && stPin[0].id === 'st_count', stPin);
+  ok('스텝 모드 바로 쓰는 구령 줄에 2개 (3, 2, 1 GO! → 겨루기스텝 시작 순서)',
+    stPin.length === 2 && stPin[0].id === 'st_count' && stPin[1].id === 'st_gyeorugi', stPin);
   ok('스텝 구령 이름', !!stPin[0] && stPin[0].label === '구령 (3, 2, 1 GO!)', stPin[0]);
   ok('스텝 구령 읽기', !!stPin[0] && stPin[0].say === '3, 2, 1 GO!', stPin[0]);
   ok('스텝 구령 음성은 count_1234.wav', !!stPin[0] && stPin[0].file === 'audio/count_1234.wav', stPin[0]);
@@ -554,15 +555,40 @@
   ok('스텝 구령은 탭 그룹에 넣지 않음 (음악품새·스텝트레이닝 양쪽에서 위에 늘 보임)',
     !!stPin[0] && stPin[0].group === 'quick' && S.groups.every(function (g) { return g.id !== stPin[0].group; }), stPin[0]);
   ok('스텝 구령은 효과음 두 묶음에 섞이지 않음',
-    C.cuesInGroup('step', 'poomsae').every(function (c) { return c.id !== 'st_count'; }) &&
-    C.cuesInGroup('step', 'step').every(function (c) { return c.id !== 'st_count'; }));
+    C.cuesInGroup('step', 'poomsae').every(function (c) { return c.id !== 'st_count' && c.id !== 'st_gyeorugi'; }) &&
+    C.cuesInGroup('step', 'step').every(function (c) { return c.id !== 'st_count' && c.id !== 'st_gyeorugi'; }));
   ok('스텝 구령은 기본 순서에 자동으로 안 들어감', C.defaultTimeline('step').every(function (it) {
-    return it.cueId !== 'st_count';
+    return it.cueId !== 'st_count' && it.cueId !== 'st_gyeorugi';
   }));
   ok('스텝 구령은 카드별 구령 음성이 아님 (원투쓰리포 토글 없음)',
     !!stPin[0] && stPin[0].countInVoice !== true && C.countCueId('step') === '');
   ok('몸풀기·줄넘기 카운트인은 그대로 카드별 구령 음성',
     C.cueById('warmup', 'w_count').countInVoice === true && C.cueById('rope', 'r_count').countInVoice === true);
+
+  /* 📣 v24: 스텝트레이닝 & 음악품새 — 바로 쓰는 '겨루기스텝 시작' (음악 겨루기스텝을 시작하겠습니다) */
+  section('스텝트레이닝 & 음악품새 — 바로 쓰는 겨루기스텝 시작 (v24)');
+  var gy = C.cueById('step', 'st_gyeorugi');
+  ok('겨루기스텝 시작 구령이 있음', !!gy, gy);
+  ok('겨루기스텝 시작 이름', !!gy && gy.label === '겨루기스텝 시작', gy);
+  ok('겨루기스텝 시작 읽기', !!gy && gy.say === '음악 겨루기스텝을 시작하겠습니다', gy);
+  ok('겨루기스텝 시작 음성은 audio/start_gyeorugi.wav', !!gy && gy.file === 'audio/start_gyeorugi.wav', gy);
+  ok('겨루기스텝 시작은 시작 종류(kind: start — r_step_start와 같은 패턴)', !!gy && gy.kind === 'start', gy);
+  ok('겨루기스텝 시작은 탭 위 바로 쓰는 구령 줄에 늘 보임 (group: quick · pin: true)',
+    !!gy && gy.group === 'quick' && gy.pin === true && S.groups.every(function (g) { return g.id !== gy.group; }), gy);
+  ok('겨루기스텝 시작은 기본 박자 지정 없음 (addCue가 시작 구령 8박으로 담음)', !!gy && gy.beats === undefined, gy);
+  ok('겨루기스텝 시작은 카드별 구령 음성이 아님', !!gy && gy.countInVoice !== true, gy);
+  ok('겨루기스텝 시작은 효과음 음량 대상 아님 (그룹 step/poomsae 아님)',
+    !C.sfxAdjustableCues('step').some(function (c) { return c.id === 'st_gyeorugi'; }));
+  var gyTl = C.computeTimeline({
+    bpm: 120, start: 6, items: [{ cueId: 'st_gyeorugi', beats: 8 }, { cueId: 's03', beats: 8 }],
+    cueDur: { st_gyeorugi: 2.049, s03: 0.48 }, countCueId: C.countCueId('step'), tail: 3, fade: 3, audioDur: 0
+  });
+  near('겨루기스텝 시작은 시작 시간(6초)에 나옴', gyTl.items[0].start, 6);
+  near('겨루기스텝 시작 소리 길이 반영', gyTl.items[0].voiceEnd, 6 + 2.049);
+  near('다음 효과음은 8박(4초) 뒤', gyTl.items[1].start, 10);
+  near('겨루기스텝 시작도 덕킹 창에 들어감', gyTl.cueWindows[0].start, 6);
+  near('겨루기스텝 시작 덕킹 창 끝 = 소리 끝 + 0.06초', gyTl.cueWindows[0].end, 6 + 2.049 + 0.06, 0.02);
+  ok('겨루기스텝 시작 카드에는 카드별 countIn 없음', gyTl.items[0].countAt === undefined);
 
   var stTl = C.computeTimeline({
     bpm: 120, start: 6, items: [{ cueId: 'st_count', beats: 4 }, { cueId: 's03', beats: 8 }],

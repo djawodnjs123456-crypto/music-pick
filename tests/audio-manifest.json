@@ -94,6 +94,11 @@
   "sec": 1.844,
   "onset_ms": 0.0
  },
+ "start_gyeorugi": {
+  "text": "음악 겨루기스텝을 시작하겠습니다",
+  "sec": 2.049,
+  "onset_ms": 0.0
+ },
  "rope_01": {
   "text": "모아뛰기",
   "sec": 0.729,
