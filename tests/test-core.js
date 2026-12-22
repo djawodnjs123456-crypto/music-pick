@@ -500,7 +500,13 @@
   eq('효과음 29개 + 바로 쓰는 3, 2, 1 GO! 1개 = 30개', S ? S.cues.length : 0, 30);
   eq('스텝트레이닝 14개 순서와 이름 (1개 │ ×2 짝)', C.cuesInGroup('step', 'step').map(function (c) { return c.label; }),
     ['바람', '바람×2', '무릎 빡', '무릎×2', '발차기', '발차기×2', '손날', '손날×2',
-      '슉 피하기', '슉 피하기×2', '주먹', '주먹×2', '킥', '킥×2']);
+      '피하기', '피하기×2', '주먹', '주먹×2', '킥', '킥×2']);
+  eq('피하기·피하기×2 id는 기존 s05·s12 그대로 (저장된 타임라인 호환)',
+    C.cuesInGroup('step', 'step').filter(function (c) { return c.label.indexOf('피하기') === 0; }).map(function (c) { return c.id; }),
+    ['s05', 's12']);
+  eq('피하기 설명: 피하기 · 피하기 두 번',
+    C.cuesInGroup('step', 'step').filter(function (c) { return c.id === 's05' || c.id === 's12'; }).map(function (c) { return c.say; }),
+    ['피하기', '피하기 두 번']);
   eq('스텝트레이닝 14개 파일', C.cuesInGroup('step', 'step').map(function (c) { return c.file; }),
     ['audio/step_01.mp3', 'audio/step_08.mp3', 'audio/step_02.mp3', 'audio/step_09.mp3',
       'audio/step_03.mp3', 'audio/step_10.mp3', 'audio/step_04.mp3', 'audio/step_11.mp3',
