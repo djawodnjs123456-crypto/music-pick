@@ -268,35 +268,6 @@
   .palette-head .t{font-size:12px;font-weight:800;color:var(--muted)}
   .auto-add{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-soft);border-radius:9px;padding:6px 10px}
 
-  /* v21: 🔊 효과음 음량 조절 — 접힘 패널 · 효과음마다 0~200% 슬라이더 */
-  .sfx-vol{margin-top:11px;border:1px solid var(--line);border-radius:16px;background:#fbfbfe;overflow:hidden}
-  .sfx-vol-toggle{width:100%;display:flex;align-items:center;gap:9px;padding:10px 12px;text-align:left;background:#fff}
-  .sfx-vol-toggle:active{background:#f7f6ff}
-  .sfx-vol-toggle .sfx-ico{font-size:17px;flex:0 0 auto}
-  .sfx-vol-toggle .sfx-t{flex:1;min-width:0}
-  .sfx-vol-toggle b{display:block;font-size:13.5px;font-weight:850;letter-spacing:-.02em}
-  .sfx-vol-toggle small{display:block;margin-top:1px;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .sfx-vol-toggle .sfx-chev{font-size:12px;color:var(--muted);transition:transform .15s;flex:0 0 auto}
-  .sfx-vol-toggle[aria-expanded="true"] .sfx-chev{transform:rotate(180deg)}
-  .sfx-vol-panel{border-top:1px solid var(--line2);padding:9px 12px 12px}
-  .sfx-vol-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
-  .sfx-vol-note{font-size:11px;color:var(--muted);line-height:1.35}
-  .sfx-reset{flex:0 0 auto;font-size:11.5px;font-weight:850;color:var(--accent);background:var(--accent-soft);border:1px solid #ddd6ff;border-radius:9px;padding:5px 9px;white-space:nowrap}
-  .sfx-group{margin-top:11px;font-size:11px;font-weight:850;color:var(--muted);letter-spacing:.02em}
-  .sfx-row{display:flex;align-items:center;gap:5px;padding:3px 0}
-  .sfx-row .sfx-play{flex:0 0 auto;width:27px;height:27px;border-radius:9px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--accent)}
-  .sfx-row .sfx-play:active{background:var(--accent-soft);border-color:#d5ccff}
-  .sfx-row .sfx-nm{flex:0 0 92px;font-size:11.5px;font-weight:800;color:var(--ink2);line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
-  .sfx-row.x2 .sfx-nm{color:#4f3fd0}
-  .sfx-row input[type=range]{flex:1;min-width:0;height:24px}
-  .sfx-row .sfx-pct{flex:0 0 40px;text-align:right;font-size:11.5px;font-weight:850;color:var(--accent);font-variant-numeric:tabular-nums}
-  .sfx-row.changed .sfx-pct{color:#c27400}
-  @media(max-width:380px){
-    .sfx-row .sfx-nm{flex-basis:82px;font-size:11px}
-    .sfx-row .sfx-pct{flex-basis:36px;font-size:11px}
-    .sfx-row .sfx-play{width:25px;height:25px}
-  }
-
   /* 타임라인 */
   .tl-head{display:flex;align-items:center;gap:8px;margin:18px 0 8px}
   .tl-head h4{font-size:13px;font-weight:850;color:var(--ink)}
@@ -324,13 +295,49 @@
   }
   .grip:active{color:var(--accent)}
   .tl-tip{margin:6px 0 0;font-size:11.5px}
-  .item-top{display:flex;align-items:center;gap:8px}
+  .item-top{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
   .idx{
     flex:0 0 auto;min-width:22px;height:22px;padding:0 4px;border-radius:7px;background:#f3f4fa;color:#8a90a8;
     font-size:11px;font-weight:800;display:grid;place-items:center;
   }
   .item-top strong{flex:1;min-width:0;font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .time{font-size:12px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .time{font-size:12px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;flex:0 0 auto;white-space:nowrap}
+  /* v22: 효과음 카드 윗줄 — 이름은 자연 너비 유지(최소 60px), 남는 칸을 음량 슬라이더가 채웁니다 */
+  .item-top.has-vol{gap:6px}
+  .item-top.has-vol strong{flex:0 1 auto;min-width:60px}
+  /* v22: 카드 윗줄 인라인 미니 음량 슬라이더 — 이름과 시각 사이 (0~200%, step 5, 기본 100%) */
+  .vol-mini{
+    --vol-fill:#b3a9f4; --vol-thumb:#7b6ceb;
+    flex:1 0 84px; min-width:0; display:flex; align-items:center; gap:4px; height:24px;
+  }
+  .vol-mini.changed{--vol-fill:#f5a623; --vol-thumb:#d98200}
+  .vol-mini .vol-ico{flex:0 0 auto;font-size:11px;line-height:1;opacity:.62}
+  .vol-mini.changed .vol-ico{opacity:1}
+  .vol-mini input[type=range]{
+    flex:1 1 auto;min-width:0;width:100%;height:24px;margin:0;padding:0;
+    -webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;
+    touch-action:pan-y;
+  }
+  .vol-mini input[type=range]::-webkit-slider-runnable-track{
+    height:4px;border-radius:999px;
+    background:linear-gradient(90deg,var(--vol-fill) var(--p,50%),#e8e5f8 var(--p,50%));
+  }
+  .vol-mini input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;
+    background:var(--vol-thumb);border:2px solid #fff;box-shadow:0 1px 3px rgba(108,92,231,.35);
+  }
+  .vol-mini input[type=range]::-moz-range-track{height:4px;border-radius:999px;background:#e8e5f8}
+  .vol-mini input[type=range]::-moz-range-progress{height:4px;border-radius:999px;background:var(--vol-fill)}
+  .vol-mini input[type=range]::-moz-range-thumb{
+    width:12px;height:12px;border-radius:50%;background:var(--vol-thumb);border:2px solid #fff;
+    box-shadow:0 1px 3px rgba(108,92,231,.35);
+  }
+  .vol-mini .vol-pct{
+    flex:0 0 auto;min-width:29px;text-align:right;font-size:10.5px;font-weight:800;
+    color:#9aa0b6;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1;
+  }
+  .vol-mini.changed .vol-pct{color:#c27400;font-weight:900}
+  .vol-mini input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:999px}
   /* 카드별 📣 구령 토글 — 이름과 시각 사이 */
   .count-pill{
     flex:0 0 auto;height:22px;padding:0 8px;border-radius:999px;
@@ -446,6 +453,11 @@
     .item-bot{padding-left:22px;gap:4px}
     .beats button{min-width:21px}
     .mini{width:23px}
+    .item-top.has-vol{gap:4px}
+    .item-top.has-vol strong{font-size:13px;min-width:60px}
+    .vol-mini{flex-basis:66px;gap:2px}
+    .vol-mini .vol-ico{display:none}
+    .vol-mini .vol-pct{min-width:26px;font-size:10px}
   }
   .empty{
     text-align:center;padding:22px 12px;border:1.5px dashed #e1e4f1;border-radius:16px;background:#fbfbfe;
@@ -610,7 +622,7 @@
 
     <div class="foot-bar">
       <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
-      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.21 🔄</span>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.22 🔄</span>
     </div>
   </div>
 </main>
@@ -712,22 +724,6 @@
       </div>
 
       <div class="tabs" id="groupTabs"></div>
-
-      <!-- v21: 🔊 효과음 음량 조절 (스텝트레이닝 & 음악품새 전용 · 기본은 접힘) -->
-      <div class="sfx-vol" id="sfxVolBox" hidden>
-        <button type="button" class="sfx-vol-toggle" id="sfxVolToggle" aria-expanded="false" aria-controls="sfxVolPanel" data-testid="sfxVolToggle">
-          <span class="sfx-ico" aria-hidden="true">🔊</span>
-          <span class="sfx-t"><b>효과음 음량 조절</b><small id="sfxVolSum">모든 효과음 100%</small></span>
-          <span class="sfx-chev" aria-hidden="true">▾</span>
-        </button>
-        <div class="sfx-vol-panel" id="sfxVolPanel" hidden>
-          <div class="sfx-vol-top">
-            <span class="sfx-vol-note">효과음마다 0~200% · 미리듣기·직접 찍기·저장에 모두 적용</span>
-            <button type="button" class="sfx-reset" id="sfxVolReset">초기화</button>
-          </div>
-          <div id="sfxVolList"></div>
-        </div>
-      </div>
 
       <div class="palette-head">
         <span class="t" id="paletteTitle">구령</span>
@@ -877,8 +873,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=21"></script>
-<script src="js/vendor/lame.min.js?v=21"></script>
-<script src="js/app.js?v=21"></script>
+<script src="js/core.js?v=22"></script>
+<script src="js/vendor/lame.min.js?v=22"></script>
+<script src="js/app.js?v=22"></script>
 </body>
 </html>

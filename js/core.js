@@ -248,10 +248,11 @@
   }
 
   /* ============================================================
-   * 1.5 효과음별 음량 (v21) — 스텝트레이닝 & 음악품새
-   *   cueId -> 배율 (0 ~ 2, 기본 1 = 100%)
-   *   효과음 슬라이더(0~200%) 값은 localStorage에 저장되어
+   * 1.5 카드별 효과음 음량 (v22 — v21의 cueId별 음량을 카드 기준으로 옮김)
+   *   카드 item.vol -> 배율 (0 ~ 2, 기본 1 = 100%)
+   *   타임라인 카드 슬라이더(0~200%) 값은 카드마다 item.vol에 저장되어
    *   미리듣기·직접 찍기·저장(렌더)에 모두 같은 값으로 들어갑니다.
+   *   (v21의 clampSfxVol·sfxGain·sfxAdjustableCues는 단위 테스트·호환용으로 남겨 둡니다)
    * ============================================================ */
   var SFX_VOL_MIN = 0, SFX_VOL_MAX = 2, SFX_VOL_DEFAULT = 1;
 
@@ -267,6 +268,11 @@
   function sfxGain(vols, cueId) {
     if (!vols || !Object.prototype.hasOwnProperty.call(vols, cueId)) return SFX_VOL_DEFAULT;
     return clampSfxVol(vols[cueId]);
+  }
+
+  /* 카드(item) 하나의 배율 — item.vol (0~2, 기본 1) */
+  function itemVol(it) {
+    return it && it.vol != null ? clampSfxVol(it.vol) : SFX_VOL_DEFAULT;
   }
 
   /* 음량 조절 패널에 보여 줄 효과음 — 스텝트레이닝 14개 + 음악품새 15개 (구령 3,2,1 GO! 제외) */
@@ -431,7 +437,8 @@
           end: at,
           voiceEnd: at + dur,
           voiceDur: dur,
-          srcIndex: i
+          srcIndex: i,
+          vol: itemVol(it)
         };
       } else {
         var beats = normalizeBeats(it.beats);
@@ -444,7 +451,8 @@
           end: t + slot,
           voiceEnd: t + dur,
           voiceDur: dur,
-          srcIndex: i
+          srcIndex: i,
+          vol: itemVol(it)
         };
         t += slot;
       }
@@ -952,6 +960,7 @@
     SFX_VOL_DEFAULT: SFX_VOL_DEFAULT,
     clampSfxVol: clampSfxVol,
     sfxGain: sfxGain,
+    itemVol: itemVol,
     sfxAdjustableCues: sfxAdjustableCues,
     pinnedCues: pinnedCues,
     countCueId: countCueId,

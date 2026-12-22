@@ -22,7 +22,6 @@
     fade: 3,
     duck: 0.28,
     musicVol: 1,           // 노래 전체 볼륨 (0.6 ~ 1.8) — 작은 노래는 키우고 큰 노래는 줄임
-    sfxVol: {},            // v21: 효과음별 음량 (cueId -> 배율 0~2, 기본 1) — 스텝트레이닝 & 음악품새
     items: [],
     durations: {},
     timeline: null,
@@ -68,13 +67,13 @@
   function cueAudioWord() {
     return state.mode === 'step' ? '효과음' : '구령 음성';
   }
-  /* v21: 효과음 하나의 배율 (기본 1 = 100%, 0 ~ 2) */
-  function cueVol(cueId) {
-    return C.sfxGain(state.sfxVol, cueId);
+  /* v22: 카드 하나의 음량 배율 (item.vol, 기본 1 = 100%, 0 ~ 2) */
+  function cardVol(item) {
+    return C.itemVol(item);
   }
   function saveSettings() {
     try {
-      var data = { fmt: state.fmt, kbps: state.kbps, sfxVol: state.sfxVol, modes: {} };
+      var data = { fmt: state.fmt, kbps: state.kbps, modes: {} };
       Object.keys(C.MODES).forEach(function (m) {
         data.modes[m] = {
           bpm: state.mode === m ? state.bpm : undefined,
@@ -102,19 +101,25 @@
       var raw = localStorage.getItem(STORE);
       if (!raw) return null;
       var data = JSON.parse(raw);
+      /* v22: v21의 효과음별 음량(data.sfxVol)은 저장된 타임라인 카드(item.vol)로 옮깁니다.
+         기존 타임라인·노래는 그대로 두고, 값이 바뀐 효과음이 있는 카드에만 vol을 붙입니다. */
+      if (data.sfxVol && typeof data.sfxVol === 'object' && data.modes) {
+        Object.keys(data.modes).forEach(function (m) {
+          var md = data.modes[m];
+          if (!md || !Array.isArray(md.items)) return;
+          md.items.forEach(function (it) {
+            if (!it || it.vol != null) return;
+            if (Object.prototype.hasOwnProperty.call(data.sfxVol, it.cueId)) {
+              var lv = C.clampSfxVol(data.sfxVol[it.cueId]);
+              if (Math.abs(lv - 1) > 1e-6) it.vol = Math.round(lv * 100) / 100;
+            }
+          });
+        });
+        delete data.sfxVol;
+      }
       saveSettings._cache = data;
       if (data.fmt) state.fmt = data.fmt;
       if (data.kbps) state.kbps = data.kbps;
-      if (data.sfxVol && typeof data.sfxVol === 'object') {
-        var vols = {};
-        C.sfxAdjustableCues('step').forEach(function (c) {
-          if (Object.prototype.hasOwnProperty.call(data.sfxVol, c.id)) {
-            var v = C.clampSfxVol(data.sfxVol[c.id]);
-            if (Math.abs(v - 1) > 1e-6) vols[c.id] = Math.round(v * 100) / 100;
-          }
-        });
-        state.sfxVol = vols;
-      }
       return data;
     } catch (e) { return null; }
   }
@@ -291,6 +296,36 @@
         cbtn.title = on ? '이 동작 뒤 구령을 끕니다' : '이 동작 뒤에 "원! 투! 쓰리! 포!"';
         cbtn.textContent = on ? '📣 구령 ✓' : '📣 구령';
         top.appendChild(cbtn);
+      }
+
+      /* v22: 🔊 카드 인라인 음량 슬라이더 — 스텝트레이닝 & 음악품새(효과음) 카드 윗줄, 효과음 이름과 시각 사이 (0~200%, step 5, 기본 100%)
+         (몸풀기·줄넘기는 구령 이름과 📣 구령 버튼이 길어 카드 윗줄이 좁으므로 기존 그대로 둡니다) */
+      if (state.mode === 'step') {
+        top.classList.add('has-vol');
+        var vpct = Math.round(cardVol(it) * 100);
+        var vwrap = document.createElement('span');
+        vwrap.className = 'vol-mini' + (vpct !== 100 ? ' changed' : '');
+        var vico = document.createElement('span');
+        vico.className = 'vol-ico';
+        vico.textContent = '🔊';
+        vico.setAttribute('aria-hidden', 'true');
+        var vrng = document.createElement('input');
+        vrng.type = 'range';
+        vrng.min = '0'; vrng.max = '200'; vrng.step = '5';
+        vrng.value = String(vpct);
+        vrng.dataset.itemVol = String(i);
+        vrng.style.setProperty('--p', (vpct / 2) + '%');
+        vrng.setAttribute('aria-label', displayLabel(cue) + ' 음량');
+        vrng.title = '음량 ' + vpct + '% (0~200%)';
+        /* 슬라이더 조작이 카드 길게 눌러 끌기로 새지 않게 막습니다 */
+        ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach(function (evt) {
+          vrng.addEventListener(evt, function (e) { e.stopPropagation(); });
+        });
+        var vp = document.createElement('span');
+        vp.className = 'vol-pct';
+        vp.textContent = vpct + '%';
+        vwrap.appendChild(vico); vwrap.appendChild(vrng); vwrap.appendChild(vp);
+        top.appendChild(vwrap);
       }
 
       var time = document.createElement('span');
@@ -803,91 +838,45 @@
     });
   }
 
-  /* ---------------------------------------------------------- v21: 🔊 효과음 음량 조절 */
-  function sfxVolChanged() {
-    var out = [];
-    C.sfxAdjustableCues('step').forEach(function (cue) {
-      var v = C.sfxGain(state.sfxVol, cue.id);
-      if (Math.abs(v - 1) > 1e-6) out.push({ cue: cue, pct: Math.round(v * 100), vol: v });
-    });
-    return out;
+  /* ---------------------------------------------------------- v22: 카드 인라인 음량 슬라이더
+   * 카드 하나의 음량(item.vol, 0~2)을 바꾸면 타임라인 rec.vol도 바로 맞춰
+   * 미리듣기(playMix)·찍기 예약(scheduleSongCues)·저장(renderMix)에 곧장 반영됩니다.
+   * 타임라인을 다시 그리지 않아 슬라이더를 끄는 동안에도 손이 끊기지 않습니다. */
+  function clampVolPct(pct) {
+    pct = Math.round(Number(pct) || 0);
+    if (pct < 0) pct = 0;
+    if (pct > 200) pct = 200;
+    return Math.round(pct / 5) * 5;
   }
 
-  function updateSfxVolSummary() {
-    if (!el.sfxVolSum) return;
-    var changed = sfxVolChanged();
-    if (!changed.length) { el.sfxVolSum.textContent = '모든 효과음 100%'; return; }
-    var parts = changed.slice(0, 2).map(function (x) {
-      return displayLabel(x.cue).replace(' (효과음)', '').replace(' (음성)', '').replace(' (기합)', '') + ' ' + x.pct + '%';
-    });
-    el.sfxVolSum.textContent = parts.join(' · ') + (changed.length > 2 ? ' 외 ' + (changed.length - 2) + '개' : '') + ' 조절 중';
-  }
-
-  function setSfxVol(cueId, pct) {
-    if (!C.cueById('step', cueId)) return;
-    pct = Math.max(0, Math.min(200, Math.round(Number(pct) || 0)));
-    if (pct === 100) delete state.sfxVol[cueId];
-    else state.sfxVol[cueId] = pct / 100;
-    var row = el.sfxVolList ? el.sfxVolList.querySelector('[data-sfx-row="' + cueId + '"]') : null;
-    if (row) {
-      row.classList.toggle('changed', pct !== 100);
-      var val = row.querySelector('.sfx-pct');
-      if (val) val.textContent = pct + '%';
-      var rng = row.querySelector('input[data-sfx-vol]');
-      if (rng && String(rng.value) !== String(pct)) rng.value = String(pct);
+  function paintVolMini(li, pct) {
+    if (!li) return;
+    var wrap = li.querySelector('.vol-mini');
+    var rng = li.querySelector('input[data-item-vol]');
+    var lab = li.querySelector('.vol-pct');
+    if (wrap) wrap.classList.toggle('changed', pct !== 100);
+    if (rng) {
+      if (String(rng.value) !== String(pct)) rng.value = String(pct);
+      rng.style.setProperty('--p', (pct / 2) + '%');
+      rng.title = '음량 ' + pct + '% (0~200%)';
     }
-    updateSfxVolSummary();
-    saveSettings();
+    if (lab) lab.textContent = pct + '%';
   }
 
-  /* 패널은 스텝트레이닝 & 음악품새에서만 보입니다 (다른 모드 숨김) */
-  function renderSfxVolList() {
-    if (!el.sfxVolBox) return;
-    var isStep = state.mode === 'step';
-    el.sfxVolBox.hidden = !isStep;
-    if (!isStep) return;
-    el.sfxVolList.innerHTML = '';
-    var cues = C.sfxAdjustableCues('step');
-    var groups = [{ id: 'step', name: '스텝트레이닝' }, { id: 'poomsae', name: '음악품새' }];
-    groups.forEach(function (g) {
-      var arr = cues.filter(function (c) { return c.group === g.id; });
-      if (!arr.length) return;
-      var head = document.createElement('div');
-      head.className = 'sfx-group';
-      head.textContent = g.name + ' · ' + arr.length + '개';
-      el.sfxVolList.appendChild(head);
-      arr.forEach(function (cue) {
-        var pct = Math.round(C.sfxGain(state.sfxVol, cue.id) * 100);
-        var row = document.createElement('div');
-        row.className = 'sfx-row' + (cue.double ? ' x2' : '') + (pct !== 100 ? ' changed' : '');
-        row.dataset.sfxRow = cue.id;
-        var play = document.createElement('button');
-        play.type = 'button';
-        play.className = 'sfx-play';
-        play.dataset.sfxPlay = cue.id;
-        play.textContent = '▶';
-        play.title = '미리 듣기';
-        play.setAttribute('aria-label', displayLabel(cue) + ' 미리 듣기');
-        var nm = document.createElement('span');
-        nm.className = 'sfx-nm';
-        nm.textContent = displayLabel(cue);
-        var rng = document.createElement('input');
-        rng.type = 'range';
-        rng.min = '0'; rng.max = '200'; rng.step = '5';
-        rng.value = String(pct);
-        rng.dataset.sfxVol = cue.id;
-        rng.setAttribute('aria-label', displayLabel(cue) + ' 음량');
-        var val = document.createElement('span');
-        val.className = 'sfx-pct';
-        val.textContent = pct + '%';
-        row.appendChild(play);
-        row.appendChild(nm);
-        row.appendChild(rng);
-        row.appendChild(val);
-        el.sfxVolList.appendChild(row);
+  function setItemVol(i, pct, opts) {
+    var item = state.items[i];
+    if (!item) return 100;
+    pct = clampVolPct(pct);
+    if (pct === 100) delete item.vol;
+    else item.vol = pct / 100;
+    if (state.timeline && state.timeline.items) {
+      state.timeline.items.forEach(function (rec) {
+        if (rec.srcIndex === i) rec.vol = pct / 100;
       });
-    });
-    updateSfxVolSummary();
+    }
+    paintVolMini(el.timeline.querySelector('.item[data-i="' + i + '"]'), pct);
+    if (!opts || opts.save !== false) saveSettings();
+    return pct;
   }
 
   /* ---------------------------------------------------------- 노래 */
@@ -1284,10 +1273,12 @@
     sp.cueBus = { gain: bus, safe: safe, list: [] };
     var countId = tl.countCueId;
     tl.items.forEach(function (rec) {
+      /* v22: 카드 하나의 음량(item.vol)이 그 카드의 효과음·구령에 함께 적용됩니다 */
+      var cv = cardVol(rec);
       var voices = [];
-      if (rec.start >= rel - 0.03) voices.push({ at: rec.start, buf: cueCache[rec.cueId], kind: 'cue', cueId: rec.cueId });
+      if (rec.start >= rel - 0.03) voices.push({ at: rec.start, buf: cueCache[rec.cueId], kind: 'cue', cueId: rec.cueId, vol: cv });
       if (rec.countIn && rec.countAt != null && rec.countAt >= rel - 0.03 && rec.cueId !== countId && countId) {
-        voices.push({ at: rec.countAt, buf: cueCache[countId], kind: 'count', cueId: countId });
+        voices.push({ at: rec.countAt, buf: cueCache[countId], kind: 'count', cueId: countId, vol: cv });
       }
       voices.forEach(function (v) {
         if (!v.buf) return;
@@ -1296,7 +1287,7 @@
         var s = ctx.createBufferSource();
         s.buffer = v.buf;
         var sg = ctx.createGain();
-        var vol = cueVol(v.cueId);
+        var vol = C.clampSfxVol(v.vol);
         sg.gain.value = vol;
         s.connect(sg); sg.connect(bus);
         try { s.start(when); } catch (e) { return; }
@@ -1525,21 +1516,22 @@
       safety: { knee: SOFT_CLIP_KNEE, top: SOFT_CLIP_TOP } };
     if (window.__musicpick) window.__musicpick.lastGraph = nodes.info;
 
-    /* v21: 효과음별 음량 — 미리 듣기·저장(렌더) 모두 이 그래프 하나를 씁니다 */
+    /* v22: 카드별 음량(item.vol) — 미리 듣기·저장(렌더) 모두 이 그래프 하나를 씁니다 */
     var cueInfo = [];
     tl.items.forEach(function (it) {
-      /* 카드의 동작 이름 + (켜져 있으면) 이어지는 📣 구령 */
+      /* 카드의 동작 이름 + (켜져 있으면) 이어지는 📣 구령 — 둘 다 이 카드의 음량을 씁니다 */
+      var cv = cardVol(it);
       var voices = [];
-      if (it.start >= from - 0.03) voices.push({ at: it.start, buf: cueCache[it.cueId], cueId: it.cueId });
+      if (it.start >= from - 0.03) voices.push({ at: it.start, buf: cueCache[it.cueId], cueId: it.cueId, vol: cv });
       if (it.countIn && it.countAt != null && it.countAt >= from - 0.03) {
-        voices.push({ at: it.countAt, buf: cueCache[tl.countCueId], cueId: tl.countCueId });
+        voices.push({ at: it.countAt, buf: cueCache[tl.countCueId], cueId: tl.countCueId, vol: cv });
       }
       voices.forEach(function (v) {
         if (!v.buf) return;
         var s = ctx.createBufferSource();
         s.buffer = v.buf;
         var g = ctx.createGain();
-        var vol = cueVol(v.cueId);
+        var vol = C.clampSfxVol(v.vol);
         g.gain.value = vol;
         s.connect(g); g.connect(master);
         var when = base + (v.at - from);
@@ -1773,11 +1765,13 @@
     updateTapSeekUI();
   }
 
-  function monitorCue(cueId) {
+  /* v22: 카드 ▶·찍기 패드 바로 듣기 — vol은 그 카드의 음량 배율 (기본 1) */
+  function monitorCue(cueId, vol) {
     var buf = cueCache[cueId];
+    var v = C.clampSfxVol(vol);
     if (!buf) {
-      /* v21: 음량 패널의 ▶ 미리 듣기는 아직 받지 않은 효과음도 받은 뒤 바로 들려줍니다 */
-      loadCue(cueId).then(function () { monitorCue(cueId); }).catch(function () {});
+      /* 아직 받지 않은 효과음도 받은 뒤 바로 들려줍니다 */
+      loadCue(cueId).then(function () { monitorCue(cueId, v); }).catch(function () {});
       return;
     }
     try {
@@ -1786,15 +1780,14 @@
       var s = ctx.createBufferSource();
       s.buffer = buf;
       var g = ctx.createGain();
-      var vol = cueVol(cueId);
-      g.gain.value = 0.95 * vol;
+      g.gain.value = 0.95 * v;
       /* 200%까지 키워도 찢어지지 않게 기존 소프트클립을 통과 */
       var safe = ctx.createWaveShaper();
       safe.curve = softClipCurve();
       safe.oversample = 'none';
       s.connect(g); g.connect(safe); safe.connect(ctx.destination);
       s.start();
-      tapLogAdd({ kind: 'monitor', cueId: cueId, rel: C.roundSec2(tapNow()), gain: Math.round(vol * 100) / 100 });
+      tapLogAdd({ kind: 'monitor', cueId: cueId, rel: C.roundSec2(tapNow()), gain: Math.round(v * 100) / 100 });
     } catch (e) {}
   }
 
@@ -2137,6 +2130,11 @@
               back = { cueId: it.cueId, beats: it.beats };
             }
             if (it.countIn && cue && !cue.kind && cue.id !== C.countCueId(mode)) back.countIn = true;
+            /* v22: 카드별 음량(item.vol) 되살리기 */
+            if (it.vol != null) {
+              var iv = C.clampSfxVol(it.vol);
+              if (Math.abs(iv - 1) > 1e-6) back.vol = Math.round(iv * 100) / 100;
+            }
             return back;
           });
         if (valid.length) state.items = valid;
@@ -2187,12 +2185,6 @@
     el.prevTime.textContent = '0:00';
     state.playing = false;
 
-    /* v21: 효과음 음량 조절 패널 — 스텝트레이닝 & 음악품새에서만, 열 때마다 접힘 상태로 */
-    if (el.sfxVolPanel) {
-      el.sfxVolPanel.hidden = true;
-      el.sfxVolToggle.setAttribute('aria-expanded', 'false');
-    }
-    renderSfxVolList();
     renderTabs();
     recompute();
     updatePlayerLabels();
@@ -2346,28 +2338,6 @@
       state.group = b.dataset.group;
       renderTabs();
     });
-    /* v21: 🔊 효과음 음량 조절 패널 (접힘·슬라이더·미리 듣기·초기화) */
-    el.sfxVolToggle.addEventListener('click', function () {
-      var open = el.sfxVolPanel.hidden;
-      el.sfxVolPanel.hidden = !open;
-      el.sfxVolToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    });
-    el.sfxVolList.addEventListener('input', function (e) {
-      var r = e.target.closest('input[data-sfx-vol]');
-      if (!r) return;
-      setSfxVol(r.dataset.sfxVol, parseInt(r.value, 10));
-    });
-    el.sfxVolList.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-sfx-play]');
-      if (!b) return;
-      monitorCue(b.dataset.sfxPlay);
-    });
-    el.sfxVolReset.addEventListener('click', function () {
-      state.sfxVol = {};
-      renderSfxVolList();
-      saveSettings();
-      toast('효과음 음량을 모두 100%로 되돌렸어요');
-    });
     el.quickCues.addEventListener('click', function (e) {
       var b = e.target.closest('[data-cue]');
       if (!b) return;
@@ -2391,6 +2361,23 @@
     });
 
     /* 타임라인 */
+    /* v22: 카드 윗줄 미니 음량 슬라이더 — 드래그·재렌더 없이 값만 바로 반영 */
+    el.timeline.addEventListener('input', function (e) {
+      var r = e.target.closest && e.target.closest('input[data-item-vol]');
+      if (!r) return;
+      e.stopPropagation();
+      var li = r.closest('.item');
+      if (!li) return;
+      setItemVol(parseInt(li.dataset.i, 10), parseInt(r.value, 10));
+    });
+    el.timeline.addEventListener('change', function (e) {
+      var r = e.target.closest && e.target.closest('input[data-item-vol]');
+      if (!r) return;
+      e.stopPropagation();
+      var li = r.closest('.item');
+      if (!li) return;
+      setItemVol(parseInt(li.dataset.i, 10), parseInt(r.value, 10));
+    });
     el.timeline.addEventListener('click', function (e) {
       if (now() < dndSuppressUntil) { e.preventDefault(); e.stopPropagation(); return; }
       var btn = e.target.closest('[data-act]');
@@ -2620,8 +2607,6 @@
       fadeMinus: $('fadeMinus'), fadePlus: $('fadePlus'), fadeVal: $('fadeVal'),
       duckRange: $('duckRange'), duckVal: $('duckVal'),
       musicRange: $('musicRange'), musicVal: $('musicVal'),
-      sfxVolBox: $('sfxVolBox'), sfxVolToggle: $('sfxVolToggle'), sfxVolPanel: $('sfxVolPanel'),
-      sfxVolList: $('sfxVolList'), sfxVolSum: $('sfxVolSum'), sfxVolReset: $('sfxVolReset'),
       playBtn: $('playBtn'), seek: $('seek'), prevTime: $('prevTime'), totalTime: $('totalTime'),
       playerTitle: $('playerTitle'), playerSub: $('playerSub'), playerTime: $('playerTime'),
       fileName: $('fileName'), fileExt: $('fileExt'), fileNote: $('fileNote'), fmtSeg: $('fmtSeg'), autoBpmBtn: $('autoBpmBtn'),
@@ -2678,9 +2663,10 @@
     },
     /* 재생 중 노래 볼륨이 실제로 반영됐는지 확인하는 창구 */
     mixVolume: function () { return mixer && mixer.volume ? mixer.volume.gain.value : null; },
-    /* v21: 효과음별 음량 확인·설정 창구 */
-    getSfxVol: function (cueId) { return cueVol(cueId); },
-    setSfxVol: setSfxVol,
+    /* v22: 카드별 음량 확인·설정 창구 (타임라인 카드 인덱스 0부터) */
+    getItemVol: function (i) { return cardVol(state.items[i]); },
+    setItemVol: setItemVol,
+    monitorCue: monitorCue,
     waveInfo: function () {
       return waveDrag ? { precision: !!waveDrag.precision, from: waveDrag.viewFrom, to: waveDrag.viewTo,
         songStart: state.songStart } : null;

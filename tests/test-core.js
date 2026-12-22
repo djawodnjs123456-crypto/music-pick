@@ -101,6 +101,23 @@
   eq('몸풀기·줄넘기는 효과음 음량 대상 없음', [C.sfxAdjustableCues('warmup').length, C.sfxAdjustableCues('rope').length], [0, 0]);
   ok('모든 조절 대상 효과음은 step_/poomsae_ mp3 파일', adj.every(function (c) { return /^audio\/(step|poomsae)_\d+\.mp3$/.test(c.file); }));
 
+  /* 🎚️ 카드별 음량 (v22) — item.vol (0~2, 기본 1) */
+  section('카드별 음량 (v22)');
+  near('itemVol 기본 1', C.itemVol({ cueId: 's01' }), 1);
+  near('itemVol 1.5', C.itemVol({ cueId: 's01', vol: 1.5 }), 1.5);
+  near('itemVol 0.7', C.itemVol({ vol: 0.7 }), 0.7);
+  near('itemVol 0', C.itemVol({ vol: 0 }), 0);
+  near('itemVol 2.5는 2로 제한', C.itemVol({ vol: 2.5 }), 2);
+  near('itemVol 음수는 0', C.itemVol({ vol: -1 }), 0);
+  var volTl = C.computeTimeline({
+    bpm: 120, start: 0,
+    items: [{ cueId: 's01', beats: 2, vol: 1.5 }, { cueId: 's02', beats: 2, vol: 0.7 }, { cueId: 's03', beats: null, atSec: 4 }],
+    cueDur: { s01: 0.3, s02: 0.3, s03: 0.3 }, tail: 0, fade: 0
+  });
+  near('타임라인 rec.vol (박자 카드) 1.5', volTl.items[0].vol, 1.5);
+  near('타임라인 rec.vol (고정 카드) 0.7', volTl.items[1].vol, 0.7);
+  near('타임라인 rec.vol 기본 1', volTl.items[2].vol, 1);
+
   /* 📣 카드별 구령 — 동작 이름 뒤에 '원! 투! 쓰리! 포!' */
   section('카드별 구령 (countIn)');
 
