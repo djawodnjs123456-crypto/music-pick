@@ -92,11 +92,13 @@
   near('sfxGain 0% 저장값', C.sfxGain({ s02: 0 }, 's02'), 0);
   near('sfxGain 빈 값은 1', C.sfxGain(null, 's01'), 1);
   var adj = C.sfxAdjustableCues('step');
-  eq('조절 가능한 효과음 29개 (스텝 14 + 음악품새 15)', adj.length, 29);
-  ok('스텝 14개·음악품새 15개 포함', adj.filter(function (c) { return c.group === 'step'; }).length === 14 &&
+  eq('조절 가능한 효과음 31개 (스텝 16 + 음악품새 15)', adj.length, 31);
+  ok('스텝 16개·음악품새 15개 포함', adj.filter(function (c) { return c.group === 'step'; }).length === 16 &&
     adj.filter(function (c) { return c.group === 'poomsae'; }).length === 15);
   ok('바람(s01)·바람×2(s08) 포함', adj.some(function (c) { return c.id === 's01' && c.label === '바람'; }) &&
     adj.some(function (c) { return c.id === 's08' && c.label === '바람×2'; }));
+  ok('발바꾸기(s15)·발바꾸기×2(s16) 포함', adj.some(function (c) { return c.id === 's15' && c.label === '발바꾸기'; }) &&
+    adj.some(function (c) { return c.id === 's16' && c.label === '발바꾸기×2'; }));
   ok('바로 쓰는 구령(st_count)은 효과음 음량 대상 아님', !adj.some(function (c) { return c.id === 'st_count'; }));
   eq('몸풀기·줄넘기는 효과음 음량 대상 없음', [C.sfxAdjustableCues('warmup').length, C.sfxAdjustableCues('rope').length], [0, 0]);
   ok('모든 조절 대상 효과음은 step_/poomsae_ mp3 파일', adj.every(function (c) { return /^audio\/(step|poomsae)_\d+\.mp3$/.test(c.file); }));
@@ -496,31 +498,36 @@
   eq('탭 그룹: 음악품새 · 스텝트레이닝', S && S.groups.map(function (g) { return g.id; }), ['poomsae', 'step']);
   eq('기본 탭은 음악품새', S && S.defaultGroup, 'poomsae');
   eq('음악품새 효과음 15개', C.cuesInGroup('step', 'poomsae').length, 15);
-  eq('스텝트레이닝 효과음 14개 (1개짜리 7 + ×2 7)', C.cuesInGroup('step', 'step').length, 14);
-  eq('효과음 29개 + 바로 쓰는 구령 2개(3, 2, 1 GO! · 겨루기스텝 시작) = 31개', S ? S.cues.length : 0, 31);
-  eq('스텝트레이닝 14개 순서와 이름 (1개 │ ×2 짝)', C.cuesInGroup('step', 'step').map(function (c) { return c.label; }),
+  eq('스텝트레이닝 효과음 16개 (1개짜리 8 + ×2 8)', C.cuesInGroup('step', 'step').length, 16);
+  eq('효과음 31개 + 바로 쓰는 구령 2개(3, 2, 1 GO! · 겨루기스텝 시작) = 33개', S ? S.cues.length : 0, 33);
+  eq('스텝트레이닝 16개 순서와 이름 (1개 │ ×2 짝)', C.cuesInGroup('step', 'step').map(function (c) { return c.label; }),
     ['바람', '바람×2', '무릎 빡', '무릎×2', '발차기', '발차기×2', '손날', '손날×2',
-      '피하기', '피하기×2', '주먹', '주먹×2', '킥', '킥×2']);
+      '피하기', '피하기×2', '주먹', '주먹×2', '킥', '킥×2', '발바꾸기', '발바꾸기×2']);
   eq('피하기·피하기×2 id는 기존 s05·s12 그대로 (저장된 타임라인 호환)',
     C.cuesInGroup('step', 'step').filter(function (c) { return c.label.indexOf('피하기') === 0; }).map(function (c) { return c.id; }),
     ['s05', 's12']);
   eq('피하기 설명: 피하기 · 피하기 두 번',
     C.cuesInGroup('step', 'step').filter(function (c) { return c.id === 's05' || c.id === 's12'; }).map(function (c) { return c.say; }),
     ['피하기', '피하기 두 번']);
-  eq('스텝트레이닝 14개 파일', C.cuesInGroup('step', 'step').map(function (c) { return c.file; }),
+  eq('발바꾸기·발바꾸기×2: id s15·s16 · say · 파일 · ×2 double',
+    C.cuesInGroup('step', 'step').filter(function (c) { return c.id === 's15' || c.id === 's16'; })
+      .map(function (c) { return [c.id, c.label, c.say, c.file, !!c.double]; }),
+    [['s15', '발바꾸기', '발바꾸기', 'audio/step_15.mp3', false],
+      ['s16', '발바꾸기×2', '발바꾸기 두 번', 'audio/step_16.mp3', true]]);
+  eq('스텝트레이닝 16개 파일', C.cuesInGroup('step', 'step').map(function (c) { return c.file; }),
     ['audio/step_01.mp3', 'audio/step_08.mp3', 'audio/step_02.mp3', 'audio/step_09.mp3',
       'audio/step_03.mp3', 'audio/step_10.mp3', 'audio/step_04.mp3', 'audio/step_11.mp3',
       'audio/step_05.mp3', 'audio/step_12.mp3', 'audio/step_06.mp3', 'audio/step_13.mp3',
-      'audio/step_07.mp3', 'audio/step_14.mp3']);
-  eq('×2 7개는 double 표시 · 1개짜리는 없음', C.cuesInGroup('step', 'step').filter(function (c) { return c.double === true; }).map(function (c) { return c.id; }),
-    ['s08', 's09', 's10', 's11', 's12', 's13', 's14']);
-  eq('×2 id ↔ 파일 짝: s08=step_01×2 … s14=step_07×2', C.cuesInGroup('step', 'step').filter(function (c) { return c.double === true; }).map(function (c) { return c.file; }),
+      'audio/step_07.mp3', 'audio/step_14.mp3', 'audio/step_15.mp3', 'audio/step_16.mp3']);
+  eq('×2 8개는 double 표시 · 1개짜리는 없음', C.cuesInGroup('step', 'step').filter(function (c) { return c.double === true; }).map(function (c) { return c.id; }),
+    ['s08', 's09', 's10', 's11', 's12', 's13', 's14', 's16']);
+  eq('×2 id ↔ 파일 짝: s08=step_01×2 … s16=step_15×2', C.cuesInGroup('step', 'step').filter(function (c) { return c.double === true; }).map(function (c) { return c.file; }),
     ['audio/step_08.mp3', 'audio/step_09.mp3', 'audio/step_10.mp3', 'audio/step_11.mp3',
-      'audio/step_12.mp3', 'audio/step_13.mp3', 'audio/step_14.mp3']);
+      'audio/step_12.mp3', 'audio/step_13.mp3', 'audio/step_14.mp3', 'audio/step_16.mp3']);
   eq('자동 타임라인은 빈 목록 (직접 담기)', C.defaultTimeline('step').length, 0);
   eq('카드별 원투쓰리포 구령 없음', C.countCueId('step'), '');
   var stepFx = C.cuesInGroup('step', 'poomsae').concat(C.cuesInGroup('step', 'step'));
-  ok('효과음 29개 파일은 모두 audio/poomsae_XX.mp3 · step_XX.mp3', stepFx.length === 29 && stepFx.every(function (c) {
+  ok('효과음 31개 파일은 모두 audio/poomsae_XX.mp3 · step_XX.mp3', stepFx.length === 31 && stepFx.every(function (c) {
     return /^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file);
   }), stepFx.filter(function (c) { return !/^audio\/(poomsae_\d\d|step_\d\d)\.mp3$/.test(c.file); }).map(function (c) { return c.file; }));
   var stepIds = {};

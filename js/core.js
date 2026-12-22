@@ -160,9 +160,9 @@
     { id: 'p15', label: '헙! (기합)', say: '헙! 기합', file: 'audio/poomsae_15.mp3', group: 'poomsae' }
   ];
 
-  /* ⚡ 스텝트레이닝 효과음 14개 — 1개짜리 7개 + 같은 소리를 0.95초(사용자 녹음 '무릎 두박자' 실측 간격) 뒤에
-     한 번 더 내는 ×2 7개를 짝지어 둡니다. (v16: 앞 무음 트림 · 발차기는 한 번만 나오게 첫 번째 소리만 남김)
-     (v18: ×2 — 무릎×2·바람×2 등 7개 추가) */
+  /* ⚡ 스텝트레이닝 효과음 16개 — 1개짜리 8개 + 같은 소리를 0.95초(사용자 녹음 '무릎 두박자' 실측 간격) 뒤에
+     한 번 더 내는 ×2 8개를 짝지어 둡니다. (v16: 앞 무음 트림 · 발차기는 한 번만 나오게 첫 번째 소리만 남김)
+     (v18: ×2 — 무릎×2·바람×2 등 7개 추가 · v24: 발바꾸기·발바꾸기×2 추가) */
   var STEP_CUES = [
     { id: 's01', label: '바람', say: '바람', file: 'audio/step_01.mp3', group: 'step' },
     { id: 's08', label: '바람×2', say: '바람 두 번', file: 'audio/step_08.mp3', group: 'step', double: true },
@@ -177,7 +177,9 @@
     { id: 's06', label: '주먹', say: '주먹', file: 'audio/step_06.mp3', group: 'step' },
     { id: 's13', label: '주먹×2', say: '주먹 두 번', file: 'audio/step_13.mp3', group: 'step', double: true },
     { id: 's07', label: '킥', say: '킥', file: 'audio/step_07.mp3', group: 'step' },
-    { id: 's14', label: '킥×2', say: '킥 두 번', file: 'audio/step_14.mp3', group: 'step', double: true }
+    { id: 's14', label: '킥×2', say: '킥 두 번', file: 'audio/step_14.mp3', group: 'step', double: true },
+    { id: 's15', label: '발바꾸기', say: '발바꾸기', file: 'audio/step_15.mp3', group: 'step' },
+    { id: 's16', label: '발바꾸기×2', say: '발바꾸기 두 번', file: 'audio/step_16.mp3', group: 'step', double: true }
   ];
 
   var STEP_COUNT_CUE = stepCountCue();
@@ -284,7 +286,7 @@
     return it && it.vol != null ? clampSfxVol(it.vol) : SFX_VOL_DEFAULT;
   }
 
-  /* 음량 조절 패널에 보여 줄 효과음 — 스텝트레이닝 14개 + 음악품새 15개 (구령 3,2,1 GO! 제외) */
+  /* 음량 조절 패널에 보여 줄 효과음 — 스텝트레이닝 16개 + 음악품새 15개 (바로 쓰는 구령 3,2,1 GO!·겨루기스텝 시작 제외) */
   function sfxAdjustableCues(mode) {
     if (mode !== 'step') return [];
     return MODES.step.cues.filter(function (c) { return c.group === 'step' || c.group === 'poomsae'; });
