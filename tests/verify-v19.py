@@ -168,7 +168,8 @@ def main():
         page.wait_for_timeout(400)
         check("홈 가로 넘침 없음", no_h_overflow(page))
         patch = page.inner_text("#patchRefresh")
-        check("패치 배지 Patch 1.0.19", "Patch 1.0.19" in patch, patch)
+        sw_ver = page.evaluate("async () => { const t = await (await fetch('sw.js')).text(); const m = t.match(/CACHE = 'musicpick-v(\\d+)'/); return m ? m[1] : ''; }")
+        check("패치 배지가 sw.js 캐시와 같은 버전 (Patch 1.0.%s)" % sw_ver, bool(sw_ver) and ("Patch 1.0.%s" % sw_ver) in patch, patch)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-v19-home-%s.png" % TAG), full_page=True)
 
         # ---------------------------------------------------------- 3. 스튜디오 · 박자 토글 해제
@@ -556,7 +557,7 @@ def main():
         # ---------------------------------------------------------- 7. 서비스 워커 · 기존 모드
         section("7. 서비스 워커 · 기존 모드 유지")
         sw_txt = page.evaluate("async () => await (await fetch('sw.js?x=' + Date.now())).text()")
-        check("sw.js CACHE = musicpick-v19", "const CACHE = 'musicpick-v19'" in sw_txt)
+        check("sw.js CACHE 이름이 musicpick-vN 형식", bool(re.search(r"const CACHE = 'musicpick-v\d+'", sw_txt)))
         bg = sw_txt[sw_txt.find("const BG_AUDIO"):]
         bg = bg[:bg.find("];") + 2] if "const BG_AUDIO" in sw_txt else ""
         check("BG_AUDIO 프리캐시에 poomsae/step mp3 없음", bool(bg) and "poomsae_" not in bg and "step_" not in bg, bg[:120])

@@ -268,6 +268,35 @@
   .palette-head .t{font-size:12px;font-weight:800;color:var(--muted)}
   .auto-add{font-size:12px;font-weight:800;color:var(--accent);background:var(--accent-soft);border-radius:9px;padding:6px 10px}
 
+  /* v21: 🔊 효과음 음량 조절 — 접힘 패널 · 효과음마다 0~200% 슬라이더 */
+  .sfx-vol{margin-top:11px;border:1px solid var(--line);border-radius:16px;background:#fbfbfe;overflow:hidden}
+  .sfx-vol-toggle{width:100%;display:flex;align-items:center;gap:9px;padding:10px 12px;text-align:left;background:#fff}
+  .sfx-vol-toggle:active{background:#f7f6ff}
+  .sfx-vol-toggle .sfx-ico{font-size:17px;flex:0 0 auto}
+  .sfx-vol-toggle .sfx-t{flex:1;min-width:0}
+  .sfx-vol-toggle b{display:block;font-size:13.5px;font-weight:850;letter-spacing:-.02em}
+  .sfx-vol-toggle small{display:block;margin-top:1px;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sfx-vol-toggle .sfx-chev{font-size:12px;color:var(--muted);transition:transform .15s;flex:0 0 auto}
+  .sfx-vol-toggle[aria-expanded="true"] .sfx-chev{transform:rotate(180deg)}
+  .sfx-vol-panel{border-top:1px solid var(--line2);padding:9px 12px 12px}
+  .sfx-vol-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .sfx-vol-note{font-size:11px;color:var(--muted);line-height:1.35}
+  .sfx-reset{flex:0 0 auto;font-size:11.5px;font-weight:850;color:var(--accent);background:var(--accent-soft);border:1px solid #ddd6ff;border-radius:9px;padding:5px 9px;white-space:nowrap}
+  .sfx-group{margin-top:11px;font-size:11px;font-weight:850;color:var(--muted);letter-spacing:.02em}
+  .sfx-row{display:flex;align-items:center;gap:5px;padding:3px 0}
+  .sfx-row .sfx-play{flex:0 0 auto;width:27px;height:27px;border-radius:9px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--accent)}
+  .sfx-row .sfx-play:active{background:var(--accent-soft);border-color:#d5ccff}
+  .sfx-row .sfx-nm{flex:0 0 92px;font-size:11.5px;font-weight:800;color:var(--ink2);line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
+  .sfx-row.x2 .sfx-nm{color:#4f3fd0}
+  .sfx-row input[type=range]{flex:1;min-width:0;height:24px}
+  .sfx-row .sfx-pct{flex:0 0 40px;text-align:right;font-size:11.5px;font-weight:850;color:var(--accent);font-variant-numeric:tabular-nums}
+  .sfx-row.changed .sfx-pct{color:#c27400}
+  @media(max-width:380px){
+    .sfx-row .sfx-nm{flex-basis:82px;font-size:11px}
+    .sfx-row .sfx-pct{flex-basis:36px;font-size:11px}
+    .sfx-row .sfx-play{width:25px;height:25px}
+  }
+
   /* 타임라인 */
   .tl-head{display:flex;align-items:center;gap:8px;margin:18px 0 8px}
   .tl-head h4{font-size:13px;font-weight:850;color:var(--ink)}
@@ -581,7 +610,7 @@
 
     <div class="foot-bar">
       <p class="foot-note">노래 파일은 기기 안에서만 처리돼요.</p>
-      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.20 🔄</span>
+      <span class="patch-tag" id="patchRefresh" role="button" tabindex="0" title="누르면 최신 버전으로 새로고침"><i class="patch-dot"></i>Patch 1.0.21 🔄</span>
     </div>
   </div>
 </main>
@@ -683,6 +712,22 @@
       </div>
 
       <div class="tabs" id="groupTabs"></div>
+
+      <!-- v21: 🔊 효과음 음량 조절 (스텝트레이닝 & 음악품새 전용 · 기본은 접힘) -->
+      <div class="sfx-vol" id="sfxVolBox" hidden>
+        <button type="button" class="sfx-vol-toggle" id="sfxVolToggle" aria-expanded="false" aria-controls="sfxVolPanel" data-testid="sfxVolToggle">
+          <span class="sfx-ico" aria-hidden="true">🔊</span>
+          <span class="sfx-t"><b>효과음 음량 조절</b><small id="sfxVolSum">모든 효과음 100%</small></span>
+          <span class="sfx-chev" aria-hidden="true">▾</span>
+        </button>
+        <div class="sfx-vol-panel" id="sfxVolPanel" hidden>
+          <div class="sfx-vol-top">
+            <span class="sfx-vol-note">효과음마다 0~200% · 미리듣기·직접 찍기·저장에 모두 적용</span>
+            <button type="button" class="sfx-reset" id="sfxVolReset">초기화</button>
+          </div>
+          <div id="sfxVolList"></div>
+        </div>
+      </div>
 
       <div class="palette-head">
         <span class="t" id="paletteTitle">구령</span>
@@ -832,8 +877,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=20"></script>
-<script src="js/vendor/lame.min.js?v=20"></script>
-<script src="js/app.js?v=20"></script>
+<script src="js/core.js?v=21"></script>
+<script src="js/vendor/lame.min.js?v=21"></script>
+<script src="js/app.js?v=21"></script>
 </body>
 </html>

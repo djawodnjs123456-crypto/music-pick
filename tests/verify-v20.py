@@ -231,7 +231,8 @@ def main():
         page.wait_for_timeout(400)
         check("홈 가로 넘침 없음", no_h_overflow(page))
         patch = page.inner_text("#patchRefresh")
-        check("패치 배지 Patch 1.0.20", "Patch 1.0.20" in patch, patch)
+        sw_ver = page.evaluate("async () => { const t = await (await fetch('sw.js')).text(); const m = t.match(/CACHE = 'musicpick-v(\\d+)'/); return m ? m[1] : ''; }")
+        check("패치 배지가 sw.js 캐시와 같은 버전 (Patch 1.0.%s)" % sw_ver, bool(sw_ver) and ("Patch 1.0.%s" % sw_ver) in patch, patch)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-v20-home-%s.png" % TAG), full_page=True)
 
         # ---------------------------------------------------------- 3. 스튜디오 · 노래 · songStart
@@ -711,7 +712,7 @@ def main():
         # ---------------------------------------------------------- 12. 데스크톱 · 서비스 워커
         section("12. 서비스 워커 · 데스크톱 (1280×800)")
         sw_txt = page.evaluate("async () => await (await fetch('sw.js?x=' + Date.now())).text()")
-        check("sw.js CACHE = musicpick-v20", "const CACHE = 'musicpick-v20'" in sw_txt)
+        check("sw.js CACHE 이름이 musicpick-vN 형식", bool(re.search(r"const CACHE = 'musicpick-v\d+'", sw_txt)))
         page.set_viewport_size({"width": 1280, "height": 800})
         page.goto(BASE + "/index.html")
         page.wait_for_selector("#hubCards .hub-card")

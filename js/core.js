@@ -247,6 +247,34 @@
     return m.cues.filter(function (c) { return c.group === group; });
   }
 
+  /* ============================================================
+   * 1.5 효과음별 음량 (v21) — 스텝트레이닝 & 음악품새
+   *   cueId -> 배율 (0 ~ 2, 기본 1 = 100%)
+   *   효과음 슬라이더(0~200%) 값은 localStorage에 저장되어
+   *   미리듣기·직접 찍기·저장(렌더)에 모두 같은 값으로 들어갑니다.
+   * ============================================================ */
+  var SFX_VOL_MIN = 0, SFX_VOL_MAX = 2, SFX_VOL_DEFAULT = 1;
+
+  function clampSfxVol(v) {
+    if (v === null || v === undefined || v === '') return SFX_VOL_DEFAULT;
+    v = Number(v);
+    if (!isFinite(v)) return SFX_VOL_DEFAULT;
+    if (v < SFX_VOL_MIN) v = SFX_VOL_MIN;
+    if (v > SFX_VOL_MAX) v = SFX_VOL_MAX;
+    return v;
+  }
+
+  function sfxGain(vols, cueId) {
+    if (!vols || !Object.prototype.hasOwnProperty.call(vols, cueId)) return SFX_VOL_DEFAULT;
+    return clampSfxVol(vols[cueId]);
+  }
+
+  /* 음량 조절 패널에 보여 줄 효과음 — 스텝트레이닝 14개 + 음악품새 15개 (구령 3,2,1 GO! 제외) */
+  function sfxAdjustableCues(mode) {
+    if (mode !== 'step') return [];
+    return MODES.step.cues.filter(function (c) { return c.group === 'step' || c.group === 'poomsae'; });
+  }
+
   /* 기본 순서 — 몸풀기는 실제 수업 순서 전체를 미리 채워 둡니다. */
   function defaultTimeline(mode) {
     if (mode === 'warmup') {
@@ -919,6 +947,12 @@
     getMode: getMode,
     cueById: cueById,
     cuesInGroup: cuesInGroup,
+    SFX_VOL_MIN: SFX_VOL_MIN,
+    SFX_VOL_MAX: SFX_VOL_MAX,
+    SFX_VOL_DEFAULT: SFX_VOL_DEFAULT,
+    clampSfxVol: clampSfxVol,
+    sfxGain: sfxGain,
+    sfxAdjustableCues: sfxAdjustableCues,
     pinnedCues: pinnedCues,
     countCueId: countCueId,
     defaultTimeline: defaultTimeline,

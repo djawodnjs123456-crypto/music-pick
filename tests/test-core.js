@@ -77,6 +77,30 @@
       cs.filter(function (c) { return c.kind === 'end'; }).length === 1;
   }));
 
+  /* 🔊 효과음별 음량 (v21) */
+  section('효과음별 음량 (v21)');
+
+  eq('기본 음량 100% = 배율 1', C.SFX_VOL_DEFAULT, 1);
+  near('undefined 는 기본 1', C.clampSfxVol(undefined), 1);
+  near('null 은 기본 1', C.clampSfxVol(null), 1);
+  near('0.8 은 그대로', C.clampSfxVol(0.8), 0.8);
+  near('2.5 는 200%로 제한', C.clampSfxVol(2.5), 2);
+  near('음수는 0으로 제한', C.clampSfxVol(-1), 0);
+  near('0%는 그대로 0', C.clampSfxVol(0), 0);
+  near('sfxGain 저장값(바람 1.5)', C.sfxGain({ s01: 1.5 }, 's01'), 1.5);
+  near('sfxGain 저장 안 한 효과음은 1', C.sfxGain({ s01: 1.5 }, 's02'), 1);
+  near('sfxGain 0% 저장값', C.sfxGain({ s02: 0 }, 's02'), 0);
+  near('sfxGain 빈 값은 1', C.sfxGain(null, 's01'), 1);
+  var adj = C.sfxAdjustableCues('step');
+  eq('조절 가능한 효과음 29개 (스텝 14 + 음악품새 15)', adj.length, 29);
+  ok('스텝 14개·음악품새 15개 포함', adj.filter(function (c) { return c.group === 'step'; }).length === 14 &&
+    adj.filter(function (c) { return c.group === 'poomsae'; }).length === 15);
+  ok('바람(s01)·바람×2(s08) 포함', adj.some(function (c) { return c.id === 's01' && c.label === '바람'; }) &&
+    adj.some(function (c) { return c.id === 's08' && c.label === '바람×2'; }));
+  ok('바로 쓰는 구령(st_count)은 효과음 음량 대상 아님', !adj.some(function (c) { return c.id === 'st_count'; }));
+  eq('몸풀기·줄넘기는 효과음 음량 대상 없음', [C.sfxAdjustableCues('warmup').length, C.sfxAdjustableCues('rope').length], [0, 0]);
+  ok('모든 조절 대상 효과음은 step_/poomsae_ mp3 파일', adj.every(function (c) { return /^audio\/(step|poomsae)_\d+\.mp3$/.test(c.file); }));
+
   /* 📣 카드별 구령 — 동작 이름 뒤에 '원! 투! 쓰리! 포!' */
   section('카드별 구령 (countIn)');
 

@@ -244,7 +244,7 @@ def main():
             return { badge: m ? m[1] : '', cache: c ? c[1] : '' };
         }""")
         check("홈 아래 패치 배지가 sw.js 캐시 버전과 같음 (1.0.%s / v%s)" % (ver["badge"], ver["cache"]),
-              ver["badge"] == ver["cache"] and ver["cache"] == "19", ver)
+              ver["badge"] == ver["cache"] and ver["cache"].isdigit(), ver)
 
         man = page.evaluate("""async () => {
             const m = await (await fetch('manifest.webmanifest')).json();
@@ -301,7 +301,8 @@ def main():
                 text: b ? b.textContent.trim() : ''
             };
         }""")
-        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"], fits["visible"] and "Patch 1.0.19" in fits["text"], fits)
+        check("홈: 패치 배지가 카드 아래에 보임 (%s)" % fits["text"],
+              fits["visible"] and ("Patch 1.0.%s" % ver["cache"]) in fits["text"], fits)
         check("홈: 배지가 오른쪽 정렬", fits["rightAligned"], fits)
         check("홈: 390×844에서 스크롤 없이 카드·배지 모두 보임", fits["noScroll"], fits)
         check("홈: '이렇게 만들어져요' 설명 카드·상단 배지 없음", not fits["how"] and not fits["eyebrow"], fits)

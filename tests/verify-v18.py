@@ -180,7 +180,8 @@ def main():
         check("모바일: 3번째 카드가 맨 아래 전체 폭",
               len(mboxes) == 3 and mboxes[2][1] > mboxes[1][1] and mboxes[2][2] == mboxes[0][2], mboxes)
         patch = page.inner_text("#patchRefresh")
-        check("패치 배지 Patch 1.0.19", "Patch 1.0.19" in patch, patch)
+        sw_ver = page.evaluate("async () => { const t = await (await fetch('sw.js')).text(); const m = t.match(/CACHE = 'musicpick-v(\\d+)'/); return m ? m[1] : ''; }")
+        check("패치 배지가 sw.js 캐시와 같은 버전 (Patch 1.0.%s)" % sw_ver, bool(sw_ver) and ("Patch 1.0.%s" % sw_ver) in patch, patch)
         scroll_h = page.evaluate("() => ({ sh: document.documentElement.scrollHeight, ih: window.innerHeight })")
         check("390×844에서 홈 3카드·배지가 한 화면에 보임", scroll_h["sh"] <= scroll_h["ih"] + 2, scroll_h)
         page.screenshot(path=os.path.join(SHOTS, "music-pick-v18-home-%s.png" % TAG), full_page=True)
