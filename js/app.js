@@ -1863,6 +1863,7 @@
     el.tapOpen.hidden = true;
     el.tapFeed.className = 'tap-feed idle';
     el.tapFeed.textContent = '아직 찍은 게 없어요 · 패드를 누르면 그 시간(0.01초)에 바로 담겨요';
+    histPush('tap');
     updateTapCount();
     renderTapPads();
     preloadTapPads();
@@ -1874,7 +1875,7 @@
     try { el.tapPanel.scrollIntoView({ block: 'nearest' }); } catch (e) {}
   }
 
-  function closeTap() {
+  function closeTap(fromNav) {
     if (!tap.active) return;
     tap.active = false;
     tap.dragging = false;
@@ -1883,6 +1884,10 @@
     stopSong();
     el.tapPanel.hidden = true;
     el.tapOpen.hidden = false;
+    if (!fromNav && window.history && history.state && history.state.k === 'tap') {
+      histArmSkip();
+      try { history.back(); } catch (e) { histSkip = 0; }
+    }
   }
 
   function finishTap() {
@@ -2088,6 +2093,54 @@
     el.saveBtn.firstChild.textContent = '⬇️ ';
   }
 
+  /* ---------------------------------------------------------- 🔙 뒤로가기 가드 (v26)
+   * 안드로이드 뒤로가기(popstate):
+   *   · 찍기 패드(하위 패널)·스튜디오 화면이 열려 있으면 → 그 화면만 닫고 전 화면으로 복귀 (앱 밖으로 안 나감)
+   *   · 맨 앞 홈 화면에서는 1번째 뒤로가기 → '한 번 더 누르면 종료돼요' 토스트(2초) · 2번째에 종료 허용
+   *   · history 항목은 화면 단계(홈→스튜디오→찍기 패드)와 1:1 로 맞추고,
+   *     화면의 ← 버튼으로 홈까지 돌아갈 때는 history.go(-n) 로 함께 정리합니다. */
+  var HIST_EXIT_MS = 2000;
+  var histSkip = 0, histSkipTm = null;
+  var histExitArmed = false, histExitTm = null;
+  function histIsGuard() { var s = window.history && history.state; return !!(s && s.k === 'guard'); }
+  function histPushGuard() {
+    if (histIsGuard()) return;
+    try { history.pushState({ mp: 1, k: 'guard' }, ''); } catch (e) {}
+  }
+  function histDisarmExit() { histExitArmed = false; clearTimeout(histExitTm); }
+  function histArmSkip() {
+    histSkip = 1; clearTimeout(histSkipTm);
+    histSkipTm = setTimeout(function () { histSkip = 0; }, 900);
+  }
+  function histInit() {
+    try { history.replaceState({ mp: 1, k: 'home' }, ''); } catch (e) {}
+    histPushGuard();
+  }
+  function histPush(k, extra) {
+    histDisarmExit();
+    var cur = window.history && history.state;
+    var st = Object.assign({ mp: 1, k: k }, extra || {});
+    try {
+      if (cur && cur.k === k) { history.replaceState(st, ''); return; }   /* 같은 화면이면 항목을 더 쌓지 않음 */
+      if (!cur || !cur.k || cur.k === 'home') histPushGuard();            /* 홈 베이스 위에 가드가 없으면 먼저 쌓음 */
+      history.pushState(st, '');
+    } catch (e) {}
+  }
+  function onPopState() {
+    if (histSkip > 0) { histSkip = 0; clearTimeout(histSkipTm); return; }
+    if (tap.active) { closeTap(true); return; }                             /* 찍기 패드만 닫기 → 스튜디오 유지 */
+    if (!$('viewStudio').hidden) { goHomeDom(); histPushGuard(); return; }  /* 스튜디오 → 홈 */
+    if (histExitArmed) { histDisarmExit(); return; }                        /* 2번째 뒤로가기 → 종료 허용 */
+    histExitArmed = true;
+    toast('한 번 더 누르면 종료돼요');
+    clearTimeout(histExitTm);
+    histExitTm = setTimeout(function () {
+      histExitArmed = false;
+      if ($('viewStudio').hidden && !tap.active) histPushGuard();
+    }, HIST_EXIT_MS);
+  }
+  window.addEventListener('popstate', onPopState);
+
   /* ---------------------------------------------------------- 모드 · 화면 */
   function openMode(mode) {
     var m = C.getMode(mode);
@@ -2197,18 +2250,27 @@
     $('viewHome').hidden = true;
     $('viewStudio').hidden = false;
     window.scrollTo(0, 0);
+    histPush('studio', { mode: mode });
     warmCues();
     saveSettings();
   }
 
-  function goHome() {
+  function goHomeDom() {
     stopMix();
     stopSong();
-    closeTap();
+    closeTap(true);
     $('viewStudio').hidden = true;
     $('viewHome').hidden = false;
     window.scrollTo(0, 0);
     state.mode = null;
+  }
+  function goHome() {
+    goHomeDom();
+    histDisarmExit();
+    var k = window.history && history.state && history.state.k;
+    var n = k === 'tap' ? 2 : (k === 'studio' ? 1 : 0);
+    if (n > 0) { histArmSkip(); try { history.go(-n); } catch (e) { histSkip = 0; } }
+    else histPushGuard();
   }
 
   /* ---------------------------------------------------------- 이벤트 */
@@ -2622,6 +2684,7 @@
     loadSettings();
     bind();
     updateFmtUI();
+    histInit();
 
     document.addEventListener('pointerdown', function once() {
       try { ac().resume(); } catch (e) {}

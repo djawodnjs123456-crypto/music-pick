@@ -6,7 +6,7 @@
  * (v24: 새로 추가한 audio/step_15.mp3 · audio/step_16.mp3는 프리캐시에도 함께 받습니다.)
  * (v25: 직접 찍기 패드 맨 윗줄에 공통 구령 2개 추가 — 새 음원 없이 기존 count_1234.wav · start_gyeorugi.wav를 씁니다.)
  */
-const CACHE = 'musicpick-v25';
+const CACHE = 'musicpick-v26';
 const ASSETS = [
   './',
   './index.html',
@@ -15,9 +15,9 @@ const ASSETS = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './js/core.js?v=25',
-  './js/app.js?v=25',
-  './js/vendor/lame.min.js?v=25'
+  './js/core.js?v=26',
+  './js/app.js?v=26',
+  './js/vendor/lame.min.js?v=26'
 ];
 const BG_AUDIO = [
   './audio/count_1234.wav',
